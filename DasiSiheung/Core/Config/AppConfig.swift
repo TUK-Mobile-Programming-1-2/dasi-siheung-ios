@@ -13,5 +13,5 @@ enum AppConfig {
         return defaultAPIBaseURL
     }
 
-    static let requestTimeout: TimeInterval = 30
+    static let requestTimeout: TimeInterval = 20
 }

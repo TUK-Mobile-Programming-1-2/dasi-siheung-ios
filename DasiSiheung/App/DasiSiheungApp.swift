@@ -8,22 +8,7 @@ struct DasiSiheungApp: App {
         WindowGroup {
             RootView(appState: appState)
                 .tint(DsColor.point)
+                .onOpenURL { appState.open($0) }
         }
-    }
-}
-
-@MainActor
-@Observable
-final class AppState {
-    var selectedRole: AccountRole?
-    var creatorTab: CreatorTab = .home
-    var providerTab: ProviderTab = .mySpace
-
-    func selectRole(_ role: AccountRole) {
-        selectedRole = role
-    }
-
-    func switchRole() {
-        selectedRole = nil
     }
 }
