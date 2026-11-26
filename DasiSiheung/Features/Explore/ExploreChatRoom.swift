@@ -4,6 +4,7 @@ import SwiftUI
 final class ExploreChatModel {
     let api: ExploreAPI
     let reference: ExploreChatReference
+    let providerMode: Bool
     var room: ConversationDTO?
     var application: ApplicationDTO?
     var messages: [MessageDTO] = []
@@ -17,9 +18,10 @@ final class ExploreChatModel {
     private var checkedApplications = false
     private var checkedSpace = false
     private var linkedApplication: Int64?
-    init(api: ExploreAPI, reference: ExploreChatReference) {
+    init(api: ExploreAPI, reference: ExploreChatReference, providerMode: Bool = false) {
         self.api = api
         self.reference = reference
+        self.providerMode = providerMode
     }
 
     func open() async throws {
@@ -52,7 +54,7 @@ final class ExploreChatModel {
             _ = try await api.send(Endpoints.markRead(id: room.id, body: ReadRequest(lastMessageId: latest)))
             lastRead = latest
         }
-        guard ticket == revision else { return }
+        guard ticket == revision, !providerMode else { return }
         if linkedApplication == nil && !checkedApplications {
             let mine = try await api.all(id: \ApplicationSummaryDTO.id) { Endpoints.myApplications(page: $0, size: $1) }
                 .filter { $0.spaceId == room.spaceId }
@@ -95,7 +97,10 @@ final class ExploreChatModel {
 struct ExploreChatRoom: View {
     @Environment(ExploreState.self) private var state
     let reference: ExploreChatReference
-    var body: some View { ChatRoomBody(model: ExploreChatModel(api: state.api, reference: reference)).id(reference) }
+    var providerMode = false
+    var body: some View {
+        ChatRoomBody(model: ExploreChatModel(api: state.api, reference: reference, providerMode: providerMode)).id(reference)
+    }
 }
 
 private enum ChatSheet: Int, Identifiable {
@@ -122,7 +127,7 @@ private struct ChatRoomBody: View {
     }
     var body: some View {
         VStack(spacing: 0) {
-            if let room = model.room {
+            if let room = model.room, !model.providerMode {
                 Button {
                     state.push(.spaceDetail(room.spaceId))
                 } label: {
@@ -170,14 +175,16 @@ private struct ChatRoomBody: View {
                 Text("차단한 사용자예요").padding()
             } else {
                 HStack {
-                    Button {
-                        amount = ""
-                        note = ""
-                        offerError = nil
-                        sheet = .price
-                    } label: {
-                        Image(systemName: "plus")
-                    }.accessibilityLabel("가격 제안").disabled(!model.negotiable)
+                    if !model.providerMode {
+                        Button {
+                            amount = ""
+                            note = ""
+                            offerError = nil
+                            sheet = .price
+                        } label: {
+                            Image(systemName: "plus")
+                        }.accessibilityLabel("가격 제안").disabled(!model.negotiable)
+                    }
                     TextField("메시지", text: $input.limited(1000), axis: .vertical).lineLimit(1...4)
                     Button("전송") { send() }.disabled(input.trimmed.isEmpty)
                 }.padding().disabled(busy || model.room == nil)

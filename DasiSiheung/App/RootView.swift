@@ -54,24 +54,29 @@ private struct ProviderMainView: View {
     @Bindable var appState: AppState
 
     var body: some View {
-        TabView(selection: $appState.providerTab) {
-            ProviderSpacesView()
-                .tabItem { Label(ProviderTab.mySpace.title, systemImage: ProviderTab.mySpace.systemImage) }
-                .tag(ProviderTab.mySpace)
+        ProviderWorkspace(appState: appState) { model, selection in
+            TabView(selection: selection) {
+                ProviderSpacesView(model: model) { id in
+                    model.openPending(id)
+                    appState.providerTab = .requests
+                }
+                    .tabItem { Label(ProviderTab.mySpace.title, systemImage: ProviderTab.mySpace.systemImage) }
+                    .tag(ProviderTab.mySpace)
 
-            ReceivedRequestsView()
-                .tabItem { Label(ProviderTab.requests.title, systemImage: ProviderTab.requests.systemImage) }
-                .tag(ProviderTab.requests)
+                ReceivedRequestsView(model: model)
+                    .tabItem { Label(ProviderTab.requests.title, systemImage: ProviderTab.requests.systemImage) }
+                    .tag(ProviderTab.requests)
 
-            ChatListView(role: .provider)
-                .tabItem { Label(ProviderTab.chat.title, systemImage: ProviderTab.chat.systemImage) }
-                .tag(ProviderTab.chat)
+                ChatListView(role: .provider)
+                    .tabItem { Label(ProviderTab.chat.title, systemImage: ProviderTab.chat.systemImage) }
+                    .tag(ProviderTab.chat)
 
-            MyPageView(role: .provider) {
-                appState.switchRole()
+                MyPageView(role: .provider) {
+                    appState.switchRole()
+                }
+                .tabItem { Label(ProviderTab.my.title, systemImage: ProviderTab.my.systemImage) }
+                .tag(ProviderTab.my)
             }
-            .tabItem { Label(ProviderTab.my.title, systemImage: ProviderTab.my.systemImage) }
-            .tag(ProviderTab.my)
         }
     }
 }

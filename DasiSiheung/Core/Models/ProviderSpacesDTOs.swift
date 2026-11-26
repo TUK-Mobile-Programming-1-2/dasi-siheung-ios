@@ -97,7 +97,7 @@ struct PhotoOrderRequest: Codable, Sendable {
     var photoIds: [Int64]
 }
 
-struct SpaceWriteRequest: Codable, Sendable {
+struct SpaceWriteRequest: Codable, Equatable, Sendable {
     var title: String
     var description: String
     var rules: String?

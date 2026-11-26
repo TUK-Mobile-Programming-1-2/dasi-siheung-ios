@@ -37,7 +37,7 @@ extension SpaceMapResponse {
     }
 }
 
-struct EquipmentDTO: Codable, Sendable {
+struct EquipmentDTO: Codable, Equatable, Sendable {
     var name: String = ""
     var quantity: Int = 1
 }
