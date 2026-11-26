@@ -79,6 +79,7 @@ extension ProviderProfileDTO {
 }
 
 struct SpaceDetailDTO: Codable, Sendable {
+    var status: String?
     var id: Int64
     var region: String?
     var title: String = ""
@@ -111,6 +112,7 @@ struct SpaceDetailDTO: Codable, Sendable {
 extension SpaceDetailDTO {
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        status = try values.decodeIfPresent(String.self, forKey: .status)
         id = try values.decode(Int64.self, forKey: .id)
         region = try values.decodeIfPresent(String.self, forKey: .region)
         title = try values.decodeIfPresent(String.self, forKey: .title) ?? ""

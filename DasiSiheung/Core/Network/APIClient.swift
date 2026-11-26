@@ -113,9 +113,10 @@ actor APIClient {
         return true
     }
 
-    func send<T>(_ endpoint: Endpoint<T>) async throws -> T {
+    func send<T>(_ endpoint: Endpoint<T>, expected: SessionSnapshot? = nil) async throws -> T {
         try restore()
         let origin = snapshot
+        if let expected, origin != expected { throw APIError.unauthorized }
         let session = endpoint.access == .anonymous ? nil : credentials
         if session == nil && endpoint.access == .authenticated { throw APIError.unauthorized }
         do {
@@ -196,10 +197,11 @@ actor APIClient {
         }
     }
 
-    func fetchAllPages<Item, ID: Hashable>(id: KeyPath<Item, ID>,
+    func fetchAllPages<Item, ID: Hashable>(id: KeyPath<Item, ID>, expected: SessionSnapshot? = nil,
                                            endpoint: (Int, Int) -> Endpoint<Page<Item>>) async throws -> [Item] {
         try restore()
         let origin = snapshot
+        if let expected, expected != origin { throw APIError.unauthorized }
         var seen = Set<ID>()
         var result: [Item] = []
         for page in 0..<200 {

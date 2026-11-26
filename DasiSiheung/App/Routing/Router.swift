@@ -9,7 +9,9 @@ enum AppRoot: Equatable {
     case splash, startupError, auth(AuthDestination), creator(SessionIdentity), provider(SessionIdentity)
 }
 
-enum CreatorRoute: Hashable { case spaceDetail(Int64) }
+enum CreatorRoute: Hashable {
+    case list, map, inbox, spaceDetail(Int64), apply(Int64), application(Int64), chat(ExploreChatReference)
+}
 enum RoutingNotice: Equatable {
     case expired, withdrawn, providerSpaceLink
 
@@ -29,7 +31,7 @@ final class AppState {
     private let now: () -> ContinuousClock.Instant
     @ObservationIgnored private var observer: Task<Void, Never>?
     @ObservationIgnored private var pendingSpace: (id: Int64, deadline: ContinuousClock.Instant)?
-    private var session: SessionSnapshot?
+    private(set) var session: SessionSnapshot?
 
     private(set) var root: AppRoot = .splash
     private(set) var notice: RoutingNotice?

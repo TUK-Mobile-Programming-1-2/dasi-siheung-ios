@@ -1,7 +1,7 @@
 import XCTest
 @testable import DasiSiheung
 
-private struct Reply {
+struct Reply {
     var status = 200
     var json: String
 
@@ -16,7 +16,7 @@ private struct Reply {
     static let count = Reply(json: #"{"success":true,"data":{"count":5}}"#)
 }
 
-private final class StubHTTP: URLProtocol {
+final class StubHTTP: URLProtocol {
     typealias Handler = @Sendable (URLRequest) async -> Reply
     private static let lock = NSLock()
     private static var handlers: [String: Handler] = [:]
