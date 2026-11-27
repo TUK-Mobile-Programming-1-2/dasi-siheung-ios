@@ -17,6 +17,7 @@ struct ExploreSearchView: View {
     @State private var draftRegions: Set<ExploreRegion> = []
     @State private var showingResults = false
     @State private var hasSubmitted = false
+    @State private var resetDetailedFilters = false
     @FocusState private var searchFocused: Bool
     @State private var sheet: SearchViewSheet?
     @State private var results = ExploreResults()
@@ -31,12 +32,22 @@ struct ExploreSearchView: View {
         showingResults ? state.filter.people : draftPeople
     }
 
+    private var hasDetailedFilters: Bool {
+        !resetDetailedFilters && (
+            !state.filter.facilities.isEmpty
+                || state.filter.negotiable
+                || state.filter.minPrice > 0
+                || (state.filter.maxPrice ?? 0) > 0
+        )
+    }
+
     private var hasDraftConditions: Bool {
         !text.trimmed.isEmpty
             || draftPeriod != nil
             || draftPeople != nil
             || !draftActivities.isEmpty
             || !draftRegions.isEmpty
+            || hasDetailedFilters
     }
 
     var body: some View {
@@ -497,6 +508,7 @@ struct ExploreSearchView: View {
         draftPeople = filter.people
         draftActivities = filter.activities
         draftRegions = filter.regions
+        resetDetailedFilters = false
     }
 
     private func resetDrafts() {
@@ -505,10 +517,18 @@ struct ExploreSearchView: View {
         draftPeople = nil
         draftActivities.removeAll()
         draftRegions.removeAll()
+        resetDetailedFilters = true
     }
 
     private func submitSearch() {
         searchFocused = false
+        if resetDetailedFilters {
+            state.filter.facilities.removeAll()
+            state.filter.negotiable = false
+            state.filter.minPrice = 0
+            state.filter.maxPrice = nil
+            resetDetailedFilters = false
+        }
         state.search(text)
         if let draftPeriod {
             state.setDates(draftPeriod)

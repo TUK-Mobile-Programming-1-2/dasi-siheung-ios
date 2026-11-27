@@ -309,6 +309,15 @@ private struct DiscoveryHome: View {
             }
         ))
         .onAppear { state.refreshDates() }
+        .onChange(of: state.filter.regions) { _, nextRegions in
+            let synced = nextRegions.count == 1 ? nextRegions.first : nil
+            if region != synced {
+                nearbySpaces = []
+                nearbyLoading = true
+                nearbyError = nil
+                region = synced
+            }
+        }
         .task(id: "\(region?.rawValue ?? "ALL")-\(nearbyAttempt)") {
             nearbyLoading = nearbySpaces.isEmpty
             nearbyError = nil
