@@ -40,6 +40,13 @@ enum ProviderRequestStatus: String, CaseIterable {
     case pending = "PENDING", approved = "APPROVED", rejected = "REJECTED"
     case cancelled = "CANCELLED", closed = "CLOSED"
 
+    static func displayed(_ status: String, startDate: String, today: Date = ExploreDate.today) -> Self? {
+        if status == pending.rawValue, let start = ExploreDate.parse(startDate), start < today {
+            return .closed
+        }
+        return Self(rawValue: status)
+    }
+
     var title: String {
         switch self {
         case .pending: "검토 전"
@@ -107,7 +114,7 @@ enum ProviderRules {
     }
 
     static func approvalError(_ target: ApplicationDTO, requests: [ApplicationSummaryDTO], blocked: Bool) -> String? {
-        if target.status != "PENDING" { return "이미 처리된 신청이에요" }
+        if target.providerStatus != .pending { return "이미 처리된 신청이에요" }
         if blocked { return "차단한 신청자의 신청은 승인할 수 없어요" }
         if !["NONE", "AGREED", "OFFER_REJECTED"].contains(target.negotiationStatus) {
             return "가격 협의가 끝나야 승인할 수 있어요"
@@ -161,14 +168,31 @@ enum ProviderRules {
     }
 }
 
+extension ApplicationSummaryDTO {
+    var providerStatus: ProviderRequestStatus? {
+        ProviderRequestStatus.displayed(status, startDate: startDate)
+    }
+
+    var confirmedPeriod: ClosedRange<Date>? {
+        guard status == ProviderRequestStatus.approved.rawValue,
+              let start = ExploreDate.parse(startDate), let end = ExploreDate.parse(endDate),
+              start <= end else { return nil }
+        return start...end
+    }
+}
+
 extension ApplicationDTO {
+    var providerStatus: ProviderRequestStatus? {
+        ProviderRequestStatus.displayed(status, startDate: startDate)
+    }
+
     var providerAnswersOffer: Bool {
-        status == "PENDING" && negotiationStatus == "WAITING_PROVIDER"
+        providerStatus == .pending && negotiationStatus == "WAITING_PROVIDER"
             && respondingSide == "PROVIDER" && pendingOfferAmount != nil
     }
 
     var providerCanOffer: Bool {
-        status == "PENDING" && listTotalPrice > 0
+        providerStatus == .pending && listTotalPrice > 0
             && !["WAITING_APPLICANT"].contains(negotiationStatus)
             && ["NONE", "AGREED", "WAITING_PROVIDER", "OFFER_REJECTED"].contains(negotiationStatus)
             && (providerAnswersOffer || negotiationStatus == "OFFER_REJECTED" || offerableSides.contains("PROVIDER"))

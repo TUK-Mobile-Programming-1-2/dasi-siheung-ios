@@ -12,7 +12,7 @@ struct ProviderSpacesView: View {
     @State private var confirmation: ProviderSpaceSummaryResponse?
     @State private var loadingEditID: Int64?
 
-    private var pending: [ApplicationSummaryDTO] { model.requests.filter { $0.status == "PENDING" } }
+    private var pending: [ApplicationSummaryDTO] { model.requests.filter { $0.providerStatus == .pending } }
     private var published: [ProviderSpaceSummaryResponse] { model.spaces.filter { $0.status == "PUBLISHED" } }
     private var inReview: [ProviderSpaceSummaryResponse] {
         model.spaces.filter { ProviderSpaceStatus(rawValue: $0.status)?.inReview == true }
