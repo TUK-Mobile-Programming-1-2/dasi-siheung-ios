@@ -37,15 +37,16 @@ struct ProfileView: View {
                 )
 
                 HStack(spacing: 4) {
+                    let isBusy = viewModel.busy
                     PhotosPicker(selection: $pickedItem, matching: .images) {
                         Text("사진 변경")
                             .dsTypography(DsType.labelBold)
-                            .foregroundStyle(viewModel.busy ? DsColor.textSub : DsColor.pointText)
+                            .foregroundStyle(isBusy ? DsColor.textSub : DsColor.pointText)
                             .padding(.horizontal, 12)
                             .frame(minHeight: 48)
                     }
                     .buttonStyle(.plain)
-                    .disabled(viewModel.busy)
+                    .disabled(isBusy)
 
                     if viewModel.profile.photoURL != nil {
                         Button {

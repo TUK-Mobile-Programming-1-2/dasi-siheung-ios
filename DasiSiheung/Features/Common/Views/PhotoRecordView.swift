@@ -126,8 +126,10 @@ struct PhotoRecordView: View {
 
             Spacer().frame(height: 16)
             LazyVGrid(columns: columns, spacing: 8) {
-                if viewModel.currentTotalCount < PhotoRecordViewModel.photoMax {
-                    let remaining = max(1, PhotoRecordViewModel.photoMax - viewModel.currentTotalCount)
+                let currentCount = viewModel.currentTotalCount
+                let photoMax = PhotoRecordViewModel.photoMax
+                if currentCount < photoMax {
+                    let remaining = max(1, photoMax - currentCount)
                     PhotosPicker(
                         selection: $pickedItems,
                         maxSelectionCount: remaining,
@@ -135,7 +137,7 @@ struct PhotoRecordView: View {
                     ) {
                         CommonDashedAddTile(
                             icon: .plus,
-                            label: "\(viewModel.currentTotalCount)/\(PhotoRecordViewModel.photoMax)",
+                            label: "\(currentCount)/\(photoMax)",
                             height: 104
                         )
                     }

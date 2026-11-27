@@ -1080,22 +1080,25 @@ final class CommonFeatureTests: XCTestCase {
     }
 
     func testServerBlockListStoreTTLRetainsPreviousOnFailureAndResetsOnScopeChange() async {
-        var currentTime = Date(timeIntervalSince1970: 1000)
+        final class ClockBox: @unchecked Sendable {
+            var now = Date(timeIntervalSince1970: 1000)
+        }
+        let clock = ClockBox()
         let backend = StubBlockBackend()
-        let store = ServerBlockListStore(backend: backend, ttlSeconds: 60, now: { currentTime })
+        let store = ServerBlockListStore(backend: backend, ttlSeconds: 60, now: { clock.now })
 
         let initial = await store.refreshIds()
         XCTAssertEqual(initial, [7])
         XCTAssertEqual(backend.requests.count, 1)
 
         // Within 60s TTL -> uses cache.
-        currentTime.addTimeInterval(59)
+        clock.now.addTimeInterval(59)
         let cached = await store.refreshIds()
         XCTAssertEqual(cached, [7])
         XCTAssertEqual(backend.requests.count, 1)
 
         // Past 60s TTL + failure -> retains previous IDs.
-        currentTime.addTimeInterval(2)
+        clock.now.addTimeInterval(2)
         backend.pageHandler = { _ in throw StubError.network }
         let retained = await store.refreshIds()
         XCTAssertEqual(retained, [7])

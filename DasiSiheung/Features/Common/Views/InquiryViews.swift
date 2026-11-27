@@ -129,8 +129,10 @@ struct InquiryView: View {
             Spacer().frame(height: 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    if !submitted && localPhotos.count < InquiryViewModel.photoMaxCount {
-                        let remaining = max(1, InquiryViewModel.photoMaxCount - localPhotos.count)
+                    let photoMax = InquiryViewModel.photoMaxCount
+                    let currentCount = localPhotos.count
+                    if !submitted && currentCount < photoMax {
+                        let remaining = max(1, photoMax - currentCount)
                         PhotosPicker(
                             selection: $pickedItems,
                             maxSelectionCount: remaining,
@@ -138,7 +140,7 @@ struct InquiryView: View {
                         ) {
                             CommonDashedAddTile(
                                 icon: .camera,
-                                label: "사진 \(localPhotos.count)/\(InquiryViewModel.photoMaxCount)",
+                                label: "사진 \(currentCount)/\(photoMax)",
                                 height: 88,
                                 width: 88
                             )

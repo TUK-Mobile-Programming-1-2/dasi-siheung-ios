@@ -89,7 +89,8 @@ final class ProviderRegistrationModel {
     }
 
     func addPhotos(_ data: [Data]) throws {
-        if draft.existingPhotoIDs.count + draft.photos.filter { attachments[$0.id] != nil }.count + data.count > 10 {
+        let attachedCount = draft.photos.filter { attachments[$0.id] != nil }.count
+        if draft.existingPhotoIDs.count + attachedCount + data.count > 10 {
             throw ExploreFailure("현장 사진은 10장까지 올릴 수 있어요")
         }
         for file in data {
