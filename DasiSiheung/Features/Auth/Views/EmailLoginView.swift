@@ -106,15 +106,22 @@ struct EmailLoginView: View {
                         }
                         #endif
 
-                        Button(action: onSignup) {
-                            (Text("아직 회원이 아니신가요?  ").foregroundColor(DsColor.textSub)
-                                + Text("회원가입").foregroundColor(DsColor.pointText))
+                        HStack(spacing: 4) {
+                            Text("아직 회원이 아니신가요?")
                                 .dsTypography(DsType.label)
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .contentShape(Rectangle())
+                                .foregroundStyle(DsColor.textSub)
+                            Button(action: onSignup) {
+                                Text("회원가입")
+                                    .dsTypography(DsType.labelBold)
+                                    .foregroundStyle(DsColor.pointText)
+                                    .padding(.horizontal, 8)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(model.isSubmitting)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(model.isSubmitting)
+                        .frame(maxWidth: .infinity)
                     }
                     .padding(.horizontal, DsSpace.gutter)
                     .padding(.top, 64)
@@ -138,6 +145,10 @@ struct EmailLoginView: View {
             .padding(.bottom, 24)
         }
         .background(DsColor.bg.ignoresSafeArea())
+        .contentShape(Rectangle())
+        .onTapGesture {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
     }
 }
 

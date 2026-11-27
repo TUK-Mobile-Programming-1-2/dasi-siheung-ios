@@ -135,6 +135,10 @@ private struct SignupScaffold<Bottom: View, BodyContent: View>: View {
             .padding(.bottom, 24)
         }
         .background(DsColor.bg.ignoresSafeArea())
+        .contentShape(Rectangle())
+        .onTapGesture {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
         .navigationTitle("회원가입")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
