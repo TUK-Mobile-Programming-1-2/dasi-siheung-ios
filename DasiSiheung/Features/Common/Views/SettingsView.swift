@@ -36,7 +36,7 @@ struct SettingsView: View {
     init(
         profile: CommonMyProfile,
         service: any AccountServiceProtocol = LiveAccountService(),
-        appVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0",
+        appVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0",
         onBack: @escaping () -> Void,
         onProfile: @escaping () -> Void,
         onAccountInfo: @escaping () -> Void,
