@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ReceivedRequestsView: View {
     @Bindable var model: ProviderModel
+    @State private var showsCalendar = false
+    @State private var selectedDay = ExploreDate.today
 
     private var scoped: [ApplicationSummaryDTO] {
         model.requests.filter { model.requestSpaceID == nil || $0.spaceId == model.requestSpaceID }
@@ -13,7 +15,9 @@ struct ReceivedRequestsView: View {
     }
 
     var body: some View {
-        let rows = scoped.filter { $0.status == model.requestStatus.rawValue }
+        let grouped = Dictionary(grouping: scoped, by: \.providerStatus)
+        let rows = grouped[model.requestStatus] ?? []
+        let showsBookings = model.requestStatus == .approved && showsCalendar
 
         VStack(spacing: 0) {
             if model.requestSpaceID != nil {
@@ -71,7 +75,7 @@ struct ReceivedRequestsView: View {
                 HStack(spacing: DsSpace.sm) {
                     ForEach(ProviderRequestStatus.allCases, id: \.self) { status in
                         let selected = model.requestStatus == status
-                        let count = scoped.filter { $0.status == status.rawValue }.count
+                        let count = grouped[status]?.count ?? 0
                         Button {
                             model.requestStatus = status
                         } label: {
@@ -91,6 +95,16 @@ struct ReceivedRequestsView: View {
                 .padding(.vertical, 6)
             }
 
+            if model.requestStatus == .approved {
+                DsPillSegmented(options: ["목록", "달력"], selectedIndex: showsCalendar ? 1 : 0) {
+                    showsCalendar = $0 == 1
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("예약 보기")
+                .padding(.horizontal, DsSpace.gutter)
+                .padding(.bottom, 8)
+            }
+
             if !model.loaded {
                 if let error = model.listError {
                     DsErrorState(
@@ -106,7 +120,7 @@ struct ReceivedRequestsView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-            } else if rows.isEmpty && model.listError == nil {
+            } else if !showsBookings && rows.isEmpty && model.listError == nil {
                 VStack {
                     Text("\(model.requestStatus.title) 신청이 없어요")
                         .dsTypography(DsType.body)
@@ -118,15 +132,19 @@ struct ReceivedRequestsView: View {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         ProviderListFeedback(model: model)
 
-                        ForEach(rows, id: \.id) { row in
-                            Button {
-                                model.push(.review(row.id))
-                            } label: {
-                                requestListRow(row)
-                                    .padding(16)
-                                    .background(DsColor.surface, in: RoundedRectangle(cornerRadius: 16))
+                        if showsBookings {
+                            ProviderBookingsCalendar(rows: rows, selectedDay: $selectedDay) { model.push(.review($0)) }
+                        } else {
+                            ForEach(rows, id: \.id) { row in
+                                Button {
+                                    model.push(.review(row.id))
+                                } label: {
+                                    requestListRow(row)
+                                        .padding(16)
+                                        .background(DsColor.surface, in: RoundedRectangle(cornerRadius: 16))
+                                }
+                                .buttonStyle(DsPressButtonStyle(cornerRadius: 16))
                             }
-                            .buttonStyle(DsPressButtonStyle(cornerRadius: 16))
                         }
                     }
                     .padding(.horizontal, DsSpace.gutter)
@@ -145,7 +163,7 @@ struct ReceivedRequestsView: View {
         let start = row.startDate.replacingOccurrences(of: "-", with: ".")
         let end = row.endDate.replacingOccurrences(of: "-", with: ".")
         let warningText: String? = {
-            guard row.status == "PENDING" else { return nil }
+            guard row.providerStatus == .pending else { return nil }
             switch row.negotiationStatus {
             case "WAITING_APPLICANT": return "상대 답변 대기 중"
             case "WAITING_PROVIDER": return "제안 답변 필요"
@@ -247,7 +265,7 @@ final class ProviderRequestReviewModel {
             guard ticket == generation else { return }
             request = target
             requestIsCurrent = true
-            guard target.status == "PENDING" else { return }
+            guard target.providerStatus == .pending else { return }
             guard let spaceID = target.space?.id, let applicant = target.applicant?.id else {
                 error = "공간 또는 신청자 정보를 확인할 수 없어요"
                 return
@@ -269,7 +287,7 @@ final class ProviderRequestReviewModel {
     }
 
     func decide(_ endpoint: Endpoint<ApplicationDTO>, message: String) async {
-        guard !workspace.submitting, requestIsCurrent else { return }
+        guard !workspace.submitting, requestIsCurrent, request?.providerStatus == .pending else { return }
         requestIsCurrent = false
         generation += 1
         workspace.invalidate()
@@ -373,7 +391,7 @@ struct ProviderRequestReviewView: View {
                             bandDivider
                         }
 
-                        if request.status == "PENDING" {
+                        if request.providerStatus == .pending {
                             approvalChecksSection(request)
                                 .padding(.horizontal, DsSpace.gutter)
                                 .padding(.vertical, 24)
@@ -387,7 +405,7 @@ struct ProviderRequestReviewView: View {
                 .dsScrollEdgeEffect(.all)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                if request.status == "PENDING" {
+                if request.providerStatus == .pending {
                     bottomActionsBar(request)
                 }
             } else if let error = model.error {
@@ -528,8 +546,8 @@ struct ProviderRequestReviewView: View {
 
     @ViewBuilder
     private func statusBadge(_ request: ApplicationDTO) -> some View {
-        switch request.status {
-        case "PENDING":
+        switch request.providerStatus {
+        case .pending:
             switch request.negotiationStatus {
             case "WAITING_APPLICANT":
                 DsBadge("상대 답변 대기 중", color: DsColor.warning, background: DsColor.pointTint)
@@ -544,13 +562,13 @@ struct ProviderRequestReviewView: View {
             default:
                 DsBadge("가격 협의 확인 중", color: DsColor.warning, background: DsColor.pointTint)
             }
-        case "APPROVED":
+        case .approved:
             DsBadge("예약 확정", color: DsColor.pointText, background: DsColor.pointTint)
-        case "CLOSED":
+        case .closed:
             DsBadge("자동 마감", color: DsColor.textSub, background: DsColor.surface)
-        case "REJECTED":
+        case .rejected:
             DsBadge("거절", color: DsColor.danger, background: DsColor.surface)
-        case "CANCELLED":
+        case .cancelled:
             DsBadge("신청 취소", color: DsColor.textSub, background: DsColor.surface)
         default:
             DsBadge(
@@ -562,7 +580,7 @@ struct ProviderRequestReviewView: View {
     }
 
     private func summaryCard(_ request: ApplicationDTO) -> some View {
-        let isNegotiating = request.status == "PENDING"
+        let isNegotiating = request.providerStatus == .pending
             && ["WAITING_PROVIDER", "WAITING_APPLICANT", "OFFER_REJECTED"].contains(request.negotiationStatus)
         let startText = request.startDate.replacingOccurrences(of: "-", with: ".")
         let endShort: String = {
@@ -816,11 +834,15 @@ struct ProviderRequestReviewView: View {
 
     private func processedStatusSection(_ request: ApplicationDTO) -> some View {
         let statusInfo: (text: String, color: Color) = {
-            switch request.status {
-            case "APPROVED": return ("예약이 확정된 신청이에요", DsColor.success)
-            case "CLOSED": return ("다른 신청이 확정되어 자동 마감된 신청이에요", DsColor.textSub)
-            case "REJECTED": return ("거절한 신청이에요", DsColor.danger)
-            case "CANCELLED": return ("신청자가 취소한 신청이에요", DsColor.textSub)
+            switch request.providerStatus {
+            case .approved: return ("예약이 확정된 신청이에요", DsColor.success)
+            case .closed:
+                let message = request.status == "PENDING"
+                    ? "이용 시작일이 지나 자동 마감된 신청이에요"
+                    : "다른 신청이 확정되어 자동 마감된 신청이에요"
+                return (message, DsColor.textSub)
+            case .rejected: return ("거절한 신청이에요", DsColor.danger)
+            case .cancelled: return ("신청자가 취소한 신청이에요", DsColor.textSub)
             default: return (ProviderRequestStatus(rawValue: request.status)?.title ?? "알 수 없는 상태", DsColor.textSub)
             }
         }()
@@ -917,7 +939,7 @@ struct ProviderRequestReviewView: View {
     }
 
     private func submit(_ decision: Decision, id: Int64, amount: Int?, note: String?) async {
-        guard let request = model.request, request.id == id, request.status == "PENDING" else { return }
+        guard let request = model.request, request.id == id, request.providerStatus == .pending else { return }
         switch decision {
         case .approve:
             guard model.checksReady, ProviderRules.approvalError(request, requests: model.related, blocked: model.blocked) == nil else { return }

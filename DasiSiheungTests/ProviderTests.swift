@@ -19,6 +19,24 @@ final class ProviderTests: XCTestCase {
         return draft
     }
 
+    func testExpiredPendingRequestsAreDisplayedAsClosed() throws {
+        let today = try XCTUnwrap(ExploreDate.parse("2027-01-01"))
+        XCTAssertEqual(ProviderRequestStatus.displayed("PENDING", startDate: "2026-12-31", today: today), .closed)
+        XCTAssertEqual(ProviderRequestStatus.displayed("PENDING", startDate: "2027-01-01", today: today), .pending)
+        XCTAssertEqual(ProviderRequestStatus.displayed("CLOSED", startDate: "2027-01-02", today: today), .closed)
+        XCTAssertEqual(ProviderRequestStatus.displayed("APPROVED", startDate: "2026-12-31", today: today), .approved)
+    }
+
+    func testConfirmedCalendarPeriodIncludesBothDatesAcrossMonths() throws {
+        var row = ApplicationSummaryDTO(id: 1, status: "APPROVED", startDate: "2026-12-31", endDate: "2027-01-02")
+        let period = try XCTUnwrap(row.confirmedPeriod)
+        XCTAssertTrue(period.contains(try XCTUnwrap(ExploreDate.parse("2026-12-31"))))
+        XCTAssertTrue(period.contains(try XCTUnwrap(ExploreDate.parse("2027-01-02"))))
+        XCTAssertFalse(period.contains(try XCTUnwrap(ExploreDate.parse("2027-01-03"))))
+        row.status = "CANCELLED"
+        XCTAssertNil(row.confirmedPeriod)
+    }
+
     func testBasicLimitsOtherBuildingUseAndCapacity() throws {
         var draft = Self.draft()
         XCTAssertNil(draft.stepError(0))
@@ -100,11 +118,12 @@ final class ProviderTests: XCTestCase {
     }
 
     func testApprovalBlockingAndInclusiveOverlap() {
-        var target = ApplicationDTO(id: 1, startDate: "2027-01-03", endDate: "2027-01-05")
+        let dates = (1...6).map { ExploreDate.format(ExploreDate.adding($0, to: ExploreDate.today)) }
+        var target = ApplicationDTO(id: 1, startDate: dates[2], endDate: dates[4])
         target.space = ApplicationSpaceDTO(id: 9)
         let booking = ApplicationSummaryDTO(id: 2, status: "APPROVED", spaceId: 9, applicantName: "신청인",
-                                            startDate: "2027-01-01", endDate: "2027-01-03")
-        let pending = ApplicationSummaryDTO(id: 3, spaceId: 9, startDate: "2027-01-01", endDate: "2027-01-06")
+                                            startDate: dates[0], endDate: dates[2])
+        let pending = ApplicationSummaryDTO(id: 3, spaceId: 9, startDate: dates[0], endDate: dates[5])
         XCTAssertEqual(ProviderRules.overlap(target, booking), "부분 겹침")
         XCTAssertEqual(ProviderRules.overlap(target, pending), "전체 겹침")
         XCTAssertNil(ProviderRules.approvalError(target, requests: [pending], blocked: false))
@@ -119,7 +138,8 @@ final class ProviderTests: XCTestCase {
         XCTAssertNotNil(ProviderRules.offerError("30001", ceiling: 30000))
         XCTAssertNotNil(ProviderRules.offerError("0", ceiling: 30000))
         XCTAssertNotNil(ProviderRules.offerError("1.5", ceiling: 30000))
-        var request = ApplicationDTO(id: 1, startDate: "2027-01-01", endDate: "2027-01-01")
+        let tomorrow = ExploreDate.format(ExploreDate.adding(1, to: ExploreDate.today))
+        var request = ApplicationDTO(id: 1, startDate: tomorrow, endDate: tomorrow)
         request.listTotalPrice = 30000
         request.negotiationStatus = "WAITING_PROVIDER"
         request.respondingSide = "PROVIDER"
@@ -278,8 +298,10 @@ final class ProviderNetworkTests: XCTestCase {
 
     @MainActor
     func testDecisionWithoutUsableResponseReadsAgainWithoutRetryingWrite() async throws {
+        let start = ExploreDate.format(ExploreDate.adding(1, to: ExploreDate.today))
+        let end = ExploreDate.format(ExploreDate.adding(3, to: ExploreDate.today))
         let target = Reply(json: """
-            {"success":true,"data":{"id":11,"status":"PENDING","startDate":"2027-01-03","endDate":"2027-01-05",
+            {"success":true,"data":{"id":11,"status":"PENDING","startDate":"\(start)","endDate":"\(end)",
             "space":{"id":42,"title":"공간"},"applicant":{"id":12,"name":"신청인"}}}
             """)
         let workspace = try await provider { request in
