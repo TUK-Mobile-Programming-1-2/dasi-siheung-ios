@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 70;
 	objects = {
 
 /* Begin PBXContainerItemProxy section */
@@ -14,35 +14,27 @@
 			remoteGlobalIDString = AA0006010000000000000001;
 			remoteInfo = DasiSiheung;
 		};
-/* End PBXBuildFile section */
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		AA0002000000000000000001 /* DasiSiheung.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DasiSiheung.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0002000000000000000002 /* DasiSiheungTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DasiSiheungTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-
 		AA0002120000000000000001 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		AB0000000000000000000001 = {
+		AB0000000000000000000001 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (Info.plist,);
+			membershipExceptions = (
+				Info.plist,
+			);
 			target = AA0006010000000000000001 /* DasiSiheung */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		AA0005010000000000000001 /* DasiSiheung */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (AB0000000000000000000001,);
-			path = DasiSiheung;
-			sourceTree = "<group>";
-		};
-		AA0005020000000000000001 /* DasiSiheungTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = DasiSiheungTests;
-			sourceTree = "<group>";
-		};
+		AA0005010000000000000001 /* DasiSiheung */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (AB0000000000000000000001 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = DasiSiheung; sourceTree = "<group>"; };
+		AA0005020000000000000001 /* DasiSiheungTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = DasiSiheungTests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -97,7 +89,9 @@
 			);
 			dependencies = (
 			);
-			fileSystemSynchronizedGroups = (AA0005010000000000000001 /* DasiSiheung */,);
+			fileSystemSynchronizedGroups = (
+				AA0005010000000000000001 /* DasiSiheung */,
+			);
 			name = DasiSiheung;
 			productName = DasiSiheung;
 			productReference = AA0002000000000000000001 /* DasiSiheung.app */;
@@ -115,7 +109,9 @@
 			dependencies = (
 				AA0003020000000000000001 /* PBXTargetDependency */,
 			);
-			fileSystemSynchronizedGroups = (AA0005020000000000000001 /* DasiSiheungTests */,);
+			fileSystemSynchronizedGroups = (
+				AA0005020000000000000001 /* DasiSiheungTests */,
+			);
 			name = DasiSiheungTests;
 			productName = DasiSiheungTests;
 			productReference = AA0002000000000000000002 /* DasiSiheungTests.xctest */;
@@ -322,7 +318,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = L498W269AW;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = DasiSiheung/Info.plist;
@@ -354,7 +350,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = L498W269AW;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = DasiSiheung/Info.plist;

@@ -10,7 +10,27 @@ enum AppRoot: Equatable {
 }
 
 enum CreatorRoute: Hashable {
-    case list, map, inbox, spaceDetail(Int64), apply(Int64), application(Int64), chat(ExploreChatReference)
+    case search
+    case list
+    case map
+    case mapFocus(Int64)
+    case inbox
+    case spaceDetail(Int64)
+    case spaceReviews(Int64, title: String)
+    case apply(Int64)
+    case application(Int64)
+    case chat(ExploreChatReference)
+    case writeReview(applicationID: String)
+    case photoRecord(applicationID: String, spaceName: String, period: String)
+    case report(CommonReportTarget)
+    case myReports
+    case myReportDetail(String)
+}
+
+struct ExploreSimilarSeed: Equatable, Sendable {
+    let id = UUID()
+    let regions: [ExploreRegion]
+    let activity: ExploreActivity
 }
 enum RoutingNotice: Equatable {
     case expired, withdrawn, providerSpaceLink
@@ -39,6 +59,7 @@ final class AppState {
     var creatorTab = CreatorTab.home
     var providerTab = ProviderTab.mySpace
     var homePath: [CreatorRoute] = []
+    var pendingSimilarSeed: ExploreSimilarSeed?
     var selectedRole: AccountRole? { session?.identity?.role }
 
     init(api: APIClient = .shared, defaults: UserDefaults = .standard,

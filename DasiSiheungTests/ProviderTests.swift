@@ -319,10 +319,16 @@ final class ProviderNetworkTests: XCTestCase {
         var tabs: Binding<ProviderTab>?
         let root = ProviderWorkspace(appState: app, client: workspace.api.client) { model, selection in
             TabView(selection: selection) {
-                ProviderSpacesView(model: model) { _ in selection.wrappedValue = .requests }
-                    .tabItem { Text("내 공간") }.tag(ProviderTab.mySpace)
-                ReceivedRequestsView(model: model)
-                    .tabItem { Text("받은 신청") }.tag(ProviderTab.requests)
+                NavigationStack(path: Bindable(model).mySpaceStack) {
+                    ProviderSpacesView(model: model) { _ in selection.wrappedValue = .requests }
+                        .providerDestinations(model: model, appState: app)
+                }
+                .tabItem { Text("내 공간") }.tag(ProviderTab.mySpace)
+                NavigationStack(path: Bindable(model).requestsStack) {
+                    ReceivedRequestsView(model: model)
+                        .providerDestinations(model: model, appState: app)
+                }
+                .tabItem { Text("받은 신청") }.tag(ProviderTab.requests)
             }
             .task {
                 if displayed == nil {

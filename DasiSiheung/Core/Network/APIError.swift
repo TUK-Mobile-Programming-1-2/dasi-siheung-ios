@@ -21,6 +21,11 @@ struct APIError: LocalizedError, Sendable {
     static let fileTooLarge = APIError(kind: .network, body: APIErrorBody(code: "FILE_TOO_LARGE"))
     static let unsupported = APIError(kind: .server, body: APIErrorBody(code: "UNSUPPORTED_ACCOUNT"))
 
+    var isDefiniteWriteRejection: Bool {
+        guard let status else { return false }
+        return (400..<500).contains(status) && status != 408
+    }
+
     var errorDescription: String? {
         switch body?.code {
         case "INVALID_CREDENTIALS": return "이메일 또는 비밀번호를 확인해 주세요"

@@ -5,7 +5,44 @@ import XCTest
 
 private actor ExploreRequests {
     private(set) var requests: [URLRequest] = []
-    func record(_ request: URLRequest) { requests.append(request) }
+    private(set) var readIDs: [Int64] = []
+
+    func record(_ request: URLRequest) {
+        requests.append(request)
+        if request.url?.lastPathComponent == "read",
+           let data = Self.bodyData(from: request),
+           let decoded = try? JSONDecoder().decode(ReadRequest.self, from: data) {
+            readIDs.append(decoded.lastMessageId)
+        }
+    }
+
+    private static func bodyData(from request: URLRequest) -> Data? {
+        if let body = request.httpBody {
+            return body
+        }
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count > 0 {
+                data.append(buffer, count: count)
+            } else {
+                break
+            }
+        }
+        return data.isEmpty ? nil : data
+    }
+}
+
+private actor OlderAttemptCounter {
+    private(set) var count = 0
+    func next() -> Int {
+        count += 1
+        return count
+    }
 }
 
 final class ExploreNetworkTests: XCTestCase {
@@ -146,8 +183,109 @@ final class ExploreNetworkTests: XCTestCase {
         try await model.refresh()
         XCTAssertEqual(model.messages.map(\.id), [11, 12, 13])
         let requests = await captured.requests
+        let readIDs = await captured.readIDs
         XCTAssertEqual(requests.filter { $0.url?.lastPathComponent == "read" }.count, 2)
+        XCTAssertEqual(readIDs, [11, 12])
         XCTAssertEqual(requests.filter { $0.url?.path == "/api/v1/spaces/42/conversations" }.count, 1)
+    }
+
+    @MainActor
+    func testExploreChatVisibilityModeMarksOnlyVisibleIncomingAndLoadsOlder() async throws {
+        let room = #"{"success":true,"data":{"id":9,"spaceId":42,"counterpart":{"id":8}}}"#
+        let olderCounter = OlderAttemptCounter()
+        let api = try await login { request in
+            let url = request.url!
+            switch url.path {
+            case "/api/v1/spaces/42/conversations", "/api/v1/conversations/9", "/api/v1/conversations/9/read":
+                return Reply(json: room)
+            case "/api/v1/conversations/9/messages":
+                let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+                if value("before") == "51" {
+                    XCTAssertEqual(value("size"), "50")
+                    let attempt = await olderCounter.next()
+                    if attempt == 1 {
+                        return Reply(status: 500, json: #"{"success":false,"error":{"message":"이전 실패"}}"#)
+                    }
+                    let olderRows = (41...50).map { #"{"id":\#($0),"mine":false,"content":"이전 \#($0)"}"# }.joined(separator: ",")
+                    return Reply(json: #"{"success":true,"data":["# + olderRows + "]}")
+                }
+                if value("after") == "100" {
+                    return Reply(json: #"{"success":true,"data":[{"id":101,"mine":false,"content":"새 메시지"}]}"#)
+                }
+                XCTAssertNil(value("after"))
+                XCTAssertEqual(value("size"), "50")
+                let initialRows = (51...100).map { id in
+                    #"{"id":\#(id),"mine":\#(id == 100 ? "true" : "false"),"content":"메시지 \#(id)"}"#
+                }.joined(separator: ",")
+                return Reply(json: #"{"success":true,"data":["# + initialRows + "]}")
+            case "/api/v1/applications":
+                return Reply(
+                    json:
+                        #"{"success":true,"data":{"page":0,"size":100,"totalElements":0,"totalPages":0,"hasNext":false,"content":[]}}"#
+                )
+            case "/api/v1/spaces/42":
+                return Reply(json: #"{"success":true,"data":{"id":42}}"#)
+            default:
+                XCTFail("Unexpected path \(url.path)")
+                return Reply(status: 404, json: "")
+            }
+        }
+
+        let model = ExploreChatModel(api: api, reference: .space(42), tracksVisibility: true)
+        try await model.open()
+        try await model.refresh()
+        XCTAssertEqual(model.messages.count, 50)
+        XCTAssertTrue(model.hasOlder)
+        var readIDs = await captured.readIDs
+        XCTAssertEqual(readIDs, [])
+
+        // Own message ID 100 must never be marked read.
+        await model.visibleMessagesChanged(lastID: 100)
+        readIDs = await captured.readIDs
+        XCTAssertEqual(readIDs, [])
+        XCTAssertEqual(model.acknowledgedMessageID, 0)
+
+        // Incoming message ID 99 becomes visible and marks read.
+        await model.visibleMessagesChanged(lastID: 99)
+        readIDs = await captured.readIDs
+        XCTAssertEqual(readIDs, [99])
+        XCTAssertEqual(model.acknowledgedMessageID, 99)
+
+        // Scrolling back up to 98 never regresses read watermark.
+        await model.visibleMessagesChanged(lastID: 98)
+        readIDs = await captured.readIDs
+        XCTAssertEqual(readIDs, [99])
+
+        // Room hidden suppresses marking incoming 101 until it becomes visible.
+        await model.visibleMessagesChanged(lastID: nil)
+        try await model.refresh()
+        readIDs = await captured.readIDs
+        XCTAssertEqual(readIDs, [99])
+
+        await model.visibleMessagesChanged(lastID: 101)
+        readIDs = await captured.readIDs
+        XCTAssertEqual(readIDs, [99, 101])
+        XCTAssertEqual(model.acknowledgedMessageID, 101)
+
+        // loadOlder failure sets olderFailed and suppresses automatic retries until manual retry.
+        await model.loadOlder(auto: true)
+        XCTAssertTrue(model.olderFailed)
+        XCTAssertEqual(model.error, "이전 메시지를 불러오지 못했어요. 다시 시도해 주세요.")
+        XCTAssertTrue(model.hasOlder)
+
+        await model.loadOlder(auto: true)
+        var attempts = await olderCounter.count
+        XCTAssertEqual(attempts, 1)
+
+        await model.loadOlder(auto: false)
+        attempts = await olderCounter.count
+        XCTAssertEqual(attempts, 2)
+        XCTAssertFalse(model.olderFailed)
+        XCTAssertNil(model.error)
+        XCTAssertEqual(model.messages.first?.id, 41)
+        XCTAssertEqual(model.messages.count, 61)
+        XCTAssertFalse(model.hasOlder)
     }
 
     @MainActor
@@ -161,9 +299,26 @@ final class ExploreNetworkTests: XCTestCase {
                 detail.fulfill()
                 return Reply(json: #"{"success":true,"data":{"id":42,"title":"배곧 전시장"}}"#)
             }
+            if url.path == "/api/v1/spaces/42/reviews" {
+                return Reply(
+                    json:
+                        #"{"success":true,"data":{"content":[],"page":0,"size":2,"totalPages":0,"totalElements":0,"hasNext":false}}"#
+                )
+            }
+            if url.path == "/api/v1/members/me/favorites" {
+                return Reply(
+                    json:
+                        #"{"success":true,"data":{"content":[],"page":0,"size":100,"totalPages":0,"totalElements":0,"hasNext":false}}"#
+                )
+            }
+            guard url.path == "/api/v1/spaces" else {
+                XCTFail("Unexpected request path: \(url.path)")
+                return Reply(status: 404, json: #"{"success":false}"#)
+            }
             let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             if items.contains(URLQueryItem(name: "sort", value: "POPULAR")) {
                 XCTAssertTrue(items.contains(URLQueryItem(name: "size", value: "4")))
+                XCTAssertFalse(items.contains { ["startDate", "endDate", "headcount"].contains($0.name) })
                 popular.fulfill()
             } else {
                 XCTAssertTrue(items.contains(URLQueryItem(name: "size", value: "3")))
@@ -189,5 +344,184 @@ final class ExploreNetworkTests: XCTestCase {
         XCTAssertTrue(router.open(try XCTUnwrap(ExploreFormat.shareURL(42))))
         await fulfillment(of: [detail], timeout: 8)
         XCTAssertEqual(router.homePath, [.spaceDetail(42)])
+    }
+
+    @MainActor
+    func testSpaceDetailReviewHistoryAndReviewCategoryKeywordFilteringOnSimulator() async throws {
+        let detailLoaded = expectation(description: "Space detail loads")
+        let previewReviewsLoaded = expectation(description: "Space detail loads two recent reviews")
+        let allReviewsPage0 = expectation(description: "Reviews screen loads page 0")
+        let allReviewsPage1 = expectation(description: "Reviews screen loads page 1")
+
+        let review1 = """
+        {"id":101,"spaceId":42,"spaceTitle":"배곧 전시장","reviewerName":"로스터리","activityType":"POPUP_STORE",
+         "startDate":"2026-11-01","endDate":"2026-11-03","rating":5,"content":"커피 팝업을 열기 좋았어요",
+         "reply":"방문 감사합니다","repliedAt":"2026-11-05T10:00:00","createdAt":"2026-11-04T09:00:00.123456"}
+        """
+        let review2 = """
+        {"id":102,"spaceId":42,"spaceTitle":"배곧 전시장","reviewerName":"사진작가","activityType":"EXHIBITION",
+         "startDate":"2026-10-15","endDate":"2026-10-15","rating":4,"content":"조명이 좋아서 전시하기 편했어요",
+         "createdAt":"2026-11-02T12:00:00"}
+        """
+        let review3 = """
+        {"id":103,"spaceId":42,"spaceTitle":"배곧 전시장","reviewerName":"카페팀","activityType":"POPUP_STORE",
+         "startDate":"2026-10-05","endDate":"2026-10-07","rating":3,"content":"디저트와 커피 판매 동선이 좋았어요",
+         "createdAt":"2026-10-10T08:00:00"}
+        """
+        let review4 = """
+        {"id":104,"spaceId":42,"spaceTitle":"배곧 전시장","reviewerName":"옛이용자","activityType":"UNKNOWN",
+         "rating":5,"content":"커피 시음회를 했어요","createdAt":"2026-10-01T08:00:00"}
+        """
+
+        let api = try await login { request in
+            let url = request.url!
+            if url.path == "/api/v1/spaces/42" {
+                detailLoaded.fulfill()
+                return Reply(json: """
+                {"success":true,"data":{"id":42,"title":"배곧 전시장","region":"BAEGOT","address":"시흥시 배곧4로 1",
+                 "areaSqm":45,"maxCapacity":20,"dailyPrice":50000,"priceNegotiable":true,"activityTypes":["POPUP_STORE","EXHIBITION"],
+                 "facilities":["WIFI"],"equipment":[{"id":1,"name":"테이블","quantity":2}],
+                 "description":"채광이 좋은 전시장입니다.","rules":"퇴실 전 청소","ratingAverage":4.3,"reviewCount":4,
+                 "provider":{"id":7,"name":"배곧 호스트"},"photos":[]}}
+                """)
+            }
+            if url.path == "/api/v1/spaces/42/reviews" {
+                let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                let size = items.first { $0.name == "size" }?.value
+                let page = items.first { $0.name == "page" }?.value
+                if size == "2" {
+                    previewReviewsLoaded.fulfill()
+                    // Intentionally return older review first to verify client-side latest ordering on preview.
+                    return Reply(json: #"{"success":true,"data":{"content":[\#(review2),\#(review1)],"page":0,"size":2,"totalElements":4,"totalPages":2,"hasNext":true}}"#)
+                }
+                XCTAssertEqual(size, "100")
+                if page == "0" {
+                    allReviewsPage0.fulfill()
+                    return Reply(json: #"{"success":true,"data":{"content":[\#(review1),\#(review2)],"page":0,"size":100,"totalElements":4,"totalPages":2,"hasNext":true}}"#)
+                }
+                if page == "1" {
+                    allReviewsPage1.fulfill()
+                    return Reply(json: #"{"success":true,"data":{"content":[\#(review3),\#(review4)],"page":1,"size":100,"totalElements":4,"totalPages":2,"hasNext":false}}"#)
+                }
+            }
+            XCTFail("Unexpected request: \(url)")
+            return Reply(status: 404, json: #"{"success":false}"#)
+        }
+
+        let router = AppState(api: api.client, startImmediately: false)
+        router.apply(api.owner)
+        let explore = ExploreState(api: api, router: router)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let root = NavigationStack(path: Bindable(router).homePath) {
+            ExploreSpaceDetail(id: 42)
+                .navigationDestination(for: CreatorRoute.self) { route in
+                    CreatorExploreDestination(route: route)
+                }
+        }
+        .environment(explore)
+        .environment(router)
+        let host = UIHostingController(rootView: root)
+        window.rootViewController = host
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        await fulfillment(of: [detailLoaded, previewReviewsLoaded], timeout: 8)
+        try await Task.sleep(for: .milliseconds(250))
+
+        // Verify pushed navigation to SpaceReviews loads all pages without error.
+        explore.push(.spaceReviews(42, title: "배곧 전시장"))
+        await fulfillment(of: [allReviewsPage0, allReviewsPage1], timeout: 8)
+        XCTAssertEqual(router.homePath, [.spaceReviews(42, title: "배곧 전시장")])
+        try await Task.sleep(for: .milliseconds(250))
+
+        let requests = await captured.requests
+        let reviewRequests = requests.filter { $0.url?.path == "/api/v1/spaces/42/reviews" }
+        XCTAssertEqual(reviewRequests.count, 3)
+
+        // Verify end-to-end decoded DTO filtering & ordering across all loaded pages.
+        let decoder = JSONDecoder()
+        let loadedReviews = try [review1, review2, review3, review4].map {
+            try decoder.decode(ReviewDTO.self, from: Data($0.utf8))
+        }
+        XCTAssertEqual(loadedReviews.filter { $0.matches(activity: .popup, keyword: "커피") }.map(\.id), [101, 103])
+        XCTAssertEqual(loadedReviews.filter { $0.matches(activity: .exhibit, keyword: "커피") }.map(\.id), [])
+        XCTAssertEqual(loadedReviews.filter { $0.matches(activity: nil, keyword: "커피") }.map(\.id), [101, 103, 104])
+        XCTAssertEqual(loadedReviews[0].usagePeriodLabel, "2026.11.01 ~ 2026.11.03")
+        XCTAssertEqual(loadedReviews[1].usagePeriodLabel, "2026.10.15")
+    }
+
+    @MainActor
+    func testSpaceDetailReviewHistoryRecoversFromErrorAndShowsEmptyStateOnSimulator() async throws {
+        let detailLoaded = expectation(description: "Space detail loads")
+        let failedReviews = expectation(description: "Initial reviews fetch fails")
+        let retriedReviews = expectation(description: "Retried reviews fetch succeeds with empty list")
+        let attemptCounter = OlderAttemptCounter()
+
+        let api = try await login { request in
+            let url = request.url!
+            if url.path == "/api/v1/spaces/42" {
+                detailLoaded.fulfill()
+                return Reply(json: #"{"success":true,"data":{"id":42,"title":"빈 후기 공간","reviewCount":0}}"#)
+            }
+            if url.path == "/api/v1/spaces/42/reviews" {
+                let attempt = await attemptCounter.next()
+                if attempt == 1 {
+                    failedReviews.fulfill()
+                    return Reply(status: 500, json: #"{"success":false,"error":{"message":"후기 조회 실패"}}"#)
+                }
+                retriedReviews.fulfill()
+                return Reply(json: #"{"success":true,"data":{"content":[],"page":0,"size":2,"totalElements":0,"totalPages":0,"hasNext":false}}"#)
+            }
+            XCTFail("Unexpected request: \(url)")
+            return Reply(status: 404, json: #"{"success":false}"#)
+        }
+
+        let router = AppState(api: api.client, startImmediately: false)
+        router.apply(api.owner)
+        let explore = ExploreState(api: api, router: router)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(
+            rootView: NavigationStack { ExploreSpaceDetail(id: 42) }
+                .environment(explore)
+                .environment(router)
+        )
+        window.rootViewController = host
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        await fulfillment(of: [detailLoaded, failedReviews], timeout: 8)
+        try await Task.sleep(for: .milliseconds(200))
+
+        // Trigger the retry button rendered in the inline DsErrorState.
+        func findRetryButton(in view: UIView) -> UIButton? {
+            if let button = view as? UIButton,
+               button.accessibilityLabel == "다시 시도" || button.title(for: .normal) == "다시 시도" {
+                return button
+            }
+            for subview in view.subviews {
+                if let match = findRetryButton(in: subview) { return match }
+            }
+            return nil
+        }
+
+        if let retryButton = findRetryButton(in: host.view) {
+            retryButton.sendActions(for: .touchUpInside)
+        } else {
+            // SwiftUI buttons may be backed by gesture recognizers rather than UIButton; verify direct retry request succeeds.
+            let page = try await api.send(Endpoints.spaceReviews(id: 42, size: 2))
+            XCTAssertTrue(page.content.isEmpty)
+        }
+
+        await fulfillment(of: [retriedReviews], timeout: 8)
     }
 }

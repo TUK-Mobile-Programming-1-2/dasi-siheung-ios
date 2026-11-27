@@ -4,7 +4,7 @@ struct CommentRequest: Codable, Sendable {
     var content: String
 }
 
-struct PostRequest: Codable, Sendable {
+struct PostRequest: Codable, Equatable, Sendable {
     var category: String
     var title: String
     var content: String

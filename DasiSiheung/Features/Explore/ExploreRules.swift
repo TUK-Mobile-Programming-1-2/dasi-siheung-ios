@@ -83,6 +83,13 @@ enum ExploreRegion: String, CaseIterable, Codable {
         case .geobukseom: "거북섬"
         }
     }
+    var neighborhoodLabel: String {
+        switch self {
+        case .baegot: "배곧동"
+        case .jeongwang: "정왕동"
+        case .geobukseom: "거북섬"
+        }
+    }
     init(server: String?) { self = Self(rawValue: server ?? "") ?? .baegot }
 }
 
@@ -109,6 +116,26 @@ enum ExploreActivity: String, CaseIterable, Codable {
         case .workshop: "paintbrush"
         case .meetup: "person.2"
         }
+    }
+}
+
+extension ReviewDTO {
+    var reviewActivity: ExploreActivity? {
+        activityType.flatMap(ExploreActivity.init(rawValue:))
+    }
+
+    var usagePeriodLabel: String? {
+        guard let startDate, let endDate,
+              let start = ExploreDate.parse(startDate), let end = ExploreDate.parse(endDate),
+              start <= end else { return nil }
+        let first = ExploreDate.format(start, "yyyy.MM.dd")
+        return start == end ? first : "\(first) ~ \(ExploreDate.format(end, "yyyy.MM.dd"))"
+    }
+
+    func matches(activity: ExploreActivity?, keyword: String) -> Bool {
+        let query = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (activity == nil || reviewActivity == activity)
+            && (query.isEmpty || content.localizedCaseInsensitiveContains(query))
     }
 }
 

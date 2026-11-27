@@ -9,6 +9,7 @@ final class ProviderRegistrationModel {
     var options: Options?
     var optionsError: String?
     var error: String?
+    var geocodeError: String?
     var startupError: String?
     var confirmingReplacement = false
     var ready = false
@@ -108,11 +109,35 @@ final class ProviderRegistrationModel {
         attachments.removeValue(forKey: id)
     }
 
+    func deleteSavedProof(proofID: Int64) async {
+        guard !workspace.submitting, let id = draft.spaceID else { return }
+        workspace.submitting = true
+        error = nil
+        defer { workspace.submitting = false }
+        do {
+            _ = try await workspace.api.send(Endpoints.deleteProof(spaceId: id, proofId: proofID))
+            space?.proofs.removeAll { $0.id == proofID }
+            workspace.show("저장된 증빙을 삭제했어요")
+            await workspace.load()
+        } catch {
+            if !Task.isCancelled {
+                self.error = ProviderRules.message(error, mutation: true)
+            }
+        }
+    }
+
     func geocode(advance: Bool) async {
         guard !locating else { return }
         let address = draft.address.trimmed
-        guard !address.isEmpty else { error = "도로명 주소를 입력해 주세요"; return }
-        guard address.utf16.count <= 200 else { error = "도로명 주소는 200자까지 쓸 수 있어요"; return }
+        guard !address.isEmpty else {
+            geocodeError = "도로명 주소를 입력해 주세요"
+            return
+        }
+        guard address.utf16.count <= 200 else {
+            geocodeError = "도로명 주소는 200자까지 쓸 수 있어요"
+            return
+        }
+        geocodeError = nil
         locating = true
         defer { locating = false }
         let geocoder = CLGeocoder()
@@ -136,6 +161,7 @@ final class ProviderRegistrationModel {
             draft.latitude = ProviderDraft.coordinateText(coordinate.latitude)
             draft.longitude = ProviderDraft.coordinateText(coordinate.longitude)
             manualCoordinates = true
+            geocodeError = nil
             error = nil
             if advance { next() }
         } catch {
@@ -143,11 +169,11 @@ final class ProviderRegistrationModel {
             manualCoordinates = true
             switch (error as? CLError)?.code {
             case .geocodeFoundNoResult:
-                self.error = "입력한 주소의 좌표를 찾지 못했어요. 주소를 확인하거나 아래에서 좌표를 직접 입력해 주세요."
+                self.geocodeError = "입력한 주소의 좌표를 찾지 못했어요. 주소를 확인하거나 아래에서 좌표를 직접 입력해 주세요."
             case .denied:
-                self.error = "이 기기에서는 주소 자동 변환을 사용할 수 없어요. 아래에서 좌표를 직접 입력해 주세요."
+                self.geocodeError = "이 기기에서는 주소 자동 변환을 사용할 수 없어요. 아래에서 좌표를 직접 입력해 주세요."
             default:
-                self.error = "주소를 좌표로 변환하지 못했어요. 잠시 후 다시 시도하거나 아래에서 좌표를 직접 입력해 주세요."
+                self.geocodeError = "주소를 좌표로 변환하지 못했어요. 잠시 후 다시 시도하거나 아래에서 좌표를 직접 입력해 주세요."
             }
         }
     }

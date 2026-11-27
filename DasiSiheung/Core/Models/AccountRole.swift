@@ -38,13 +38,13 @@ enum CreatorTab: Hashable, CaseIterable {
         }
     }
 
-    var systemImage: String {
+    var icon: DsIconName {
         switch self {
-        case .home: return "house"
-        case .community: return "newspaper"
-        case .chat: return "bubble.left.and.bubble.right"
-        case .activity: return "bookmark"
-        case .my: return "person"
+        case .home: return .navHome
+        case .community: return .navCommunity
+        case .chat: return .navChat
+        case .activity: return .navActivity
+        case .my: return .navMy
         }
     }
 }
@@ -64,12 +64,12 @@ enum ProviderTab: Hashable, CaseIterable {
         }
     }
 
-    var systemImage: String {
+    var icon: DsIconName {
         switch self {
-        case .mySpace: return "building.2"
-        case .requests: return "tray.full"
-        case .chat: return "bubble.left.and.bubble.right"
-        case .my: return "person"
+        case .mySpace: return .navSpace
+        case .requests: return .navActivity
+        case .chat: return .navChat
+        case .my: return .navMy
         }
     }
 }

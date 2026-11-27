@@ -8,6 +8,20 @@ final class ExploreTests: XCTestCase {
     private func day(_ offset: Int) -> Date { ExploreDate.adding(offset, to: today) }
     private func period(_ start: Int, _ end: Int) -> RentalPeriod { RentalPeriod(start: day(start), end: day(end)) }
 
+    func testReviewActivityAndKeywordUseOnlyRecordedData() {
+        let popup = ReviewDTO(
+            id: 1, activityType: "POPUP_STORE", startDate: "2026-11-01", endDate: "2026-11-03",
+            content: "커피 팝업을 열기 좋았어요"
+        )
+        let legacy = ReviewDTO(id: 2, activityType: "UNKNOWN", content: "커피를 마셨어요")
+        XCTAssertEqual(popup.usagePeriodLabel, "2026.11.01 ~ 2026.11.03")
+        XCTAssertTrue(popup.matches(activity: .popup, keyword: " 커피 "))
+        XCTAssertFalse(popup.matches(activity: .exhibit, keyword: "커피"))
+        XCTAssertFalse(legacy.matches(activity: .popup, keyword: "커피"))
+        XCTAssertTrue(legacy.matches(activity: nil, keyword: "커피"))
+        XCTAssertNil(legacy.usagePeriodLabel)
+    }
+
     func testSubmittedLengthIncludesOnlyTransmittedPartsAndUsesUTF16() {
         var draft = ApplicationDraft(
             noticeChecked: true, purpose: "팝업", visitors: " 하루 5명 ", equipment: " 의자 ", price: "1,000")
@@ -243,5 +257,36 @@ final class ExploreTests: XCTestCase {
         router.homePath = [.list, .spaceDetail(3), .apply(3)]
         state.finishApplication(100, space: 3)
         XCTAssertEqual(router.homePath, [.list, .spaceDetail(3), .application(100)])
+    }
+
+    @MainActor
+    func testExploreStateStartsUnselectedAndTogglesDatePeopleFilters() {
+        let owner = SessionSnapshot(generation: 1, identity: SessionIdentity(memberID: 7, role: .creator), end: nil)
+        let router = AppState(startImmediately: false)
+        router.apply(owner)
+        let state = ExploreState(api: .init(owner: owner), router: router)
+
+        XCTAssertNil(state.filter.period)
+        XCTAssertNil(state.filter.people)
+        XCTAssertEqual(state.people, 1)
+
+        let nextPeriod = period(1, 3)
+        state.setDates(nextPeriod)
+        XCTAssertEqual(state.filter.period, nextPeriod)
+        XCTAssertEqual(state.dates, nextPeriod)
+
+        state.clearDates()
+        XCTAssertNil(state.filter.period)
+
+        state.setPeople(12)
+        XCTAssertEqual(state.filter.people, 12)
+        XCTAssertEqual(state.people, 12)
+
+        state.clearPeople()
+        XCTAssertNil(state.filter.people)
+
+        state.setDates(nextPeriod)
+        state.refreshDates(today: day(2))
+        XCTAssertNil(state.filter.period)
     }
 }

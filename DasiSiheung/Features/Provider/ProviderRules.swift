@@ -127,8 +127,7 @@ enum ProviderRules {
     }
 
     static func refused(_ error: Error) -> Bool {
-        guard let status = (error as? APIError)?.status else { return false }
-        return (400..<500).contains(status) && status != 408
+        (error as? APIError)?.isDefiniteWriteRejection == true
     }
 
     static func message(_ error: Error, mutation: Bool = false) -> String {

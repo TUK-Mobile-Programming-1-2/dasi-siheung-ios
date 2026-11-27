@@ -1,14 +1,27 @@
 import SwiftUI
 
 enum ProviderRoute: Hashable {
-    case spaceInfo(Int64), review(Int64), register, reviews(Int64?), reply(Int64), chat(Int64)
+    case spaceInfo(Int64), review(Int64), register, reviews(Int64?), reply(Int64), chat(Int64), inbox, chatApplication(Int64)
 }
 
 @MainActor @Observable
 final class ProviderModel {
     let api: ExploreAPI
     let file: ProviderDraftFile
-    var stack: [ProviderRoute] = []
+    var activeTab: ProviderTab = .mySpace
+    var mySpaceStack: [ProviderRoute] = []
+    var requestsStack: [ProviderRoute] = []
+    var stack: [ProviderRoute] {
+        get { activeTab == .requests ? requestsStack : mySpaceStack }
+        set {
+            if activeTab == .requests {
+                requestsStack = newValue
+            } else {
+                mySpaceStack = newValue
+            }
+        }
+    }
+    var hasActiveRoute: Bool { !mySpaceStack.isEmpty || !requestsStack.isEmpty }
     var submitting = false
     var step = 0
     var requestStatus = ProviderRequestStatus.pending
@@ -151,70 +164,58 @@ private struct ProviderWorkspaceBody<Tabs: View>: View {
     @State var model: ProviderModel
     @Bindable var appState: AppState
     let tabs: (ProviderModel, Binding<ProviderTab>) -> Tabs
-    @State private var visibleToast: String?
+    @State private var toastState = DsToastState()
 
     private var selection: Binding<ProviderTab> {
         Binding {
             appState.providerTab
         } set: { tab in
-            guard !model.submitting, model.stack.isEmpty else { return }
+            guard !model.submitting, !model.hasActiveRoute else { return }
             if tab != appState.providerTab, tab == .requests { model.requestSpaceID = nil }
+            model.activeTab = tab
             appState.providerTab = tab
         }
     }
 
     var body: some View {
-        NavigationStack(path: $model.stack) {
-            tabs(model, selection)
-                .navigationTitle(appState.providerTab.title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar(appState.providerTab == .chat || appState.providerTab == .my ? .hidden : .visible, for: .navigationBar)
-                .toolbar {
-                    if appState.providerTab == .mySpace {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button { model.edit(nil) } label: { Label("공간 등록", systemImage: "plus") }
-                                .disabled(model.submitting)
-                        }
-                    }
-                    if appState.providerTab == .requests {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button { selection.wrappedValue = .mySpace } label: {
-                                Label("내 공간", systemImage: "chevron.backward")
-                            }
-                        }
-                    }
-                }
-                .navigationDestination(for: ProviderRoute.self) { route in
-                    destination(route)
-                        .toolbar(.hidden, for: .tabBar)
-                        .navigationBarBackButtonHidden(true)
-                        .toolbar {
-                            if route != .register {
-                                ToolbarItem(placement: .topBarLeading) {
-                                    Button { model.back() } label: { Label("뒤로", systemImage: "chevron.backward") }
-                                        .disabled(model.submitting)
-                                }
-                            }
-                        }
-                }
-        }
-        .tint(DsColor.point)
-        .overlay(alignment: .bottom) {
-            if let visibleToast {
-                Text(visibleToast)
-                    .font(.subheadline)
-                    .padding(12)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.bottom, model.stack.isEmpty ? 54 : 14)
-                    .allowsHitTesting(false)
-                    .accessibilityAddTraits(.updatesFrequently)
+        tabs(model, selection)
+            .onAppear { model.activeTab = appState.providerTab }
+            .onChange(of: appState.providerTab) { _, tab in
+                if model.activeTab != tab { model.activeTab = tab }
             }
-        }
-        .task(id: model.toastID) {
-            visibleToast = model.toast
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { visibleToast = nil }
-        }
+            .tint(DsColor.text)
+            .overlay(alignment: .bottom) {
+                DsToastHost(state: toastState, bottomPadding: model.hasActiveRoute ? 16 : 64)
+                    .allowsHitTesting(false)
+            }
+            .onChange(of: model.toastID) { _, _ in
+                if let toast = model.toast {
+                    toastState.show(toast)
+                }
+            }
+    }
+}
+
+private struct ProviderDestinationsModifier: ViewModifier {
+    let model: ProviderModel
+    let appState: AppState
+
+    func body(content: Content) -> some View {
+        content
+            .navigationDestination(for: ProviderRoute.self) { route in
+                destination(route)
+                    .toolbar(.visible, for: .navigationBar)
+                    .toolbar(.hidden, for: .tabBar)
+                    .navigationBarBackButtonHidden(route == .register || model.submitting)
+                    .toolbar {
+                        if route != .register && model.submitting {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button { model.back() } label: { Label("뒤로", systemImage: "chevron.backward") }
+                                    .disabled(true)
+                            }
+                        }
+                    }
+            }
     }
 
     @ViewBuilder private func destination(_ route: ProviderRoute) -> some View {
@@ -225,19 +226,57 @@ private struct ProviderWorkspaceBody<Tabs: View>: View {
         case .reviews(let id): ProviderReviewsView(model: model, spaceID: id)
         case .reply(let id): ProviderReplyView(model: model, id: id)
         case .chat(let id):
-            ProviderChatRoom(id: id, state: ExploreState(api: model.api, router: appState), show: model.show)
+            ProviderChatRoom(reference: .conversation(id), state: ExploreState(api: model.api, router: appState), show: model.show)
+        case .inbox:
+            ProviderInboxView(model: model, appState: appState)
+        case .chatApplication(let appID):
+            ProviderChatRoom(reference: .application(appID), state: ExploreState(api: model.api, router: appState), show: model.show)
         }
     }
 }
 
+extension View {
+    func providerDestinations(model: ProviderModel, appState: AppState) -> some View {
+        modifier(ProviderDestinationsModifier(model: model, appState: appState))
+    }
+}
+
+private struct ProviderInboxView: View {
+    let model: ProviderModel
+    let appState: AppState
+    @State private var explore: ExploreState
+
+    init(model: ProviderModel, appState: AppState) {
+        self.model = model
+        self.appState = appState
+        self._explore = State(initialValue: ExploreState(api: model.api, router: appState))
+    }
+
+    var body: some View {
+        ExploreInbox { item in
+            if item.type == "CHAT_MESSAGE" {
+                if let appID = item.applicationId {
+                    model.push(.chatApplication(appID))
+                } else if !model.stack.isEmpty {
+                    model.stack.removeLast()
+                }
+            } else if let appID = item.applicationId {
+                model.push(.review(appID))
+            } else if !model.stack.isEmpty {
+                model.stack.removeLast()
+            }
+        }
+        .environment(explore)
+    }
+}
 
 private struct ProviderChatRoom: View {
-    let id: Int64
+    let reference: ExploreChatReference
     @State var state: ExploreState
     let show: (String) -> Void
 
     var body: some View {
-        ExploreChatRoom(reference: .conversation(id), providerMode: true)
+        ExploreChatRoom(reference: reference, providerMode: true)
             .environment(state)
             .onChange(of: state.toastID) {
                 if let toast = state.toast { show(toast) }

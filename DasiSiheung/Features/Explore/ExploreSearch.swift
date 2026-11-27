@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 enum ExploreSort: String, CaseIterable {
     case latest = "LATEST"
@@ -31,7 +32,7 @@ struct ExploreFilter: Equatable {
     var facilities: Set<String> = []
     var negotiable = false
     var minPrice = 0
-    var maxPrice = 50_000
+    var maxPrice: Int? = nil
     var period: RentalPeriod?
     var people: Int?
     var sort = ExploreSort.latest
@@ -76,7 +77,7 @@ struct ExploreAPI: Sendable {
                             Endpoints.spaces(
                                 region: region, activityType: activity,
                                 minPrice: filter.minPrice > 0 ? filter.minPrice : nil,
-                                maxPrice: filter.maxPrice < 50_000 ? filter.maxPrice : nil,
+                                maxPrice: (filter.maxPrice ?? 0) > 0 ? filter.maxPrice : nil,
                                 facilities: filter.facilities.sorted(),
                                 keyword: filter.keyword.trimmed.isEmpty ? nil : filter.keyword.trimmed.limitedUTF16(50),
                                 headcount: filter.people, negotiableOnly: filter.negotiable ? true : nil,
@@ -106,39 +107,65 @@ struct ExploreAPI: Sendable {
 final class ExploreState {
     let api: ExploreAPI
     let router: AppState
-    var filter = ExploreFilter(period: .weekend(), people: 20)
+    @ObservationIgnored private let navigationPath: Binding<[CreatorRoute]>?
+    var filter = ExploreFilter()
     var dates = RentalPeriod.weekend()
-    var people = 20
+    var people = 1
     private(set) var recent: [String] = []
     var toast: String?
+    var toastTone: DsToastTone = .success
     var toastID = UUID()
     private(set) var favorites: Set<Int64> = []
     private(set) var favoriteBusy: Set<Int64> = []
-    init(api: ExploreAPI, router: AppState) {
+    init(api: ExploreAPI, router: AppState, navigationPath: Binding<[CreatorRoute]>? = nil) {
         self.api = api
         self.router = router
+        self.navigationPath = navigationPath
     }
-    func show(_ message: String) {
+
+    private var path: [CreatorRoute] {
+        get { navigationPath?.wrappedValue ?? router.homePath }
+        set {
+            if let navigationPath { navigationPath.wrappedValue = newValue }
+            else { router.homePath = newValue }
+        }
+    }
+    func show(_ message: String, tone: DsToastTone = .success) {
         toast = message
+        toastTone = tone
         toastID = UUID()
     }
     func push(_ route: CreatorRoute) {
         guard router.session == api.owner else { return }
-        router.homePath.append(route)
+        path.append(route)
+    }
+    func pop() {
+        guard router.session == api.owner, !path.isEmpty else { return }
+        path.removeLast()
     }
     func finishApplication(_ id: Int64, space: Int64) {
-        guard router.session == api.owner, router.homePath.last == .apply(space) else { return }
-        router.homePath.removeLast()
-        router.homePath.append(.application(id))
+        guard router.session == api.owner, path.last == .apply(space) else { return }
+        path = Array(path.dropLast()) + [.application(id)]
     }
     func setDates(_ value: RentalPeriod) {
         dates = value
         filter.period = value.searchable() ? value : nil
     }
+    func clearDates() {
+        filter.period = nil
+    }
+    func setPeople(_ value: Int) {
+        let clamped = max(1, value)
+        people = clamped
+        filter.people = clamped
+    }
+    func clearPeople() {
+        filter.people = nil
+    }
     func refreshDates(today: Date = ExploreDate.today) {
         if dates.start < today { dates = .weekend(today: today) }
         if let range = filter.period, !range.searchable(today: today) {
-            filter.period = dates.searchable(today: today) ? dates : nil
+            filter.period = nil
         }
     }
     func search(_ text: String) {
@@ -149,7 +176,14 @@ final class ExploreState {
         recent.insert(key, at: 0)
         recent = Array(recent.prefix(10))
     }
-    func forget(_ term: String) { recent.removeAll { $0 == term } }
+    func forget(_ term: String) {
+        recent.removeAll { $0 == term }
+        show("최근 검색어를 지웠어요")
+    }
+    func clearRecentSearches() {
+        recent.removeAll()
+        show("최근 검색어를 지웠어요")
+    }
     func replaceFavorites(_ ids: Set<Int64>) { favorites = ids }
     func setFavorite(_ id: Int64, _ value: Bool) {
         if value { favorites.insert(id) } else { favorites.remove(id) }
@@ -158,7 +192,10 @@ final class ExploreState {
         do {
             return try await api.cancel(application, today: today)
         } catch {
-            show(error is ExploreFailure ? error.localizedDescription : "취소하지 못했어요. \(error.localizedDescription)")
+            show(
+                error is ExploreFailure ? error.localizedDescription : "취소하지 못했어요. \(error.localizedDescription)",
+                tone: .error
+            )
             throw error
         }
     }
@@ -169,8 +206,10 @@ final class ExploreState {
             let result = try await api.send(
                 favorites.contains(id) ? Endpoints.unfavorite(id: id) : Endpoints.favorite(id: id))
             setFavorite(id, result.favorited)
-            show(result.favorited ? "찜한 공간에 추가했어요" : "찜을 해제했어요")
-        } catch { if !Task.isCancelled { show(error.localizedDescription) } }
+            if result.favorited {
+                show("찜한 공간에 추가했어요")
+            }
+        } catch { if !Task.isCancelled { show(error.localizedDescription, tone: .error) } }
     }
 }
 
