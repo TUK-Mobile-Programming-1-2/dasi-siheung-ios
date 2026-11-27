@@ -260,8 +260,8 @@ struct DsSheetOption: View {
                 }
             }
             .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 52)
             .background(selected ? DsColor.pointTint : Color.clear, in: shape)
             .contentShape(shape)
         }

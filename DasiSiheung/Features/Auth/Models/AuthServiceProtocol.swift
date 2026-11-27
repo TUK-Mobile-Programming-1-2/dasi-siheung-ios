@@ -11,11 +11,15 @@ enum AuthFailure: Equatable, Sendable {
 }
 
 enum AuthMessages {
+    #if DEBUG
     static let unavailable = "인증 서버가 아직 연결되지 않았어요. 개발용 화면이라 실제 로그인은 되지 않아요."
+    static let demoAuthNotice = "개발용 화면이에요 · 실제 인증 서버와 연결되어 있지 않아요"
+    #else
+    static let unavailable = "인증 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요."
+    #endif
     static let genericError = "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요"
     static let sessionExpired = "로그인이 만료되었어요. 다시 로그인해 주세요"
     static let accountWithdrawn = "탈퇴가 완료됐어요. 개인정보는 삭제되었고 이 계정으로는 다시 로그인할 수 없어요"
-    static let demoAuthNotice = "개발용 화면이에요 · 실제 인증 서버와 연결되어 있지 않아요"
 }
 
 enum AuthResult: Equatable, Sendable {
@@ -67,6 +71,7 @@ protocol RoleStoring: Sendable {
     func saveRole(_ role: AccountRole) async throws
 }
 
+#if DEBUG
 final class MockAuthService: AuthServicing, @unchecked Sendable {
     typealias LoginHandler = @Sendable (String, String) async throws -> AuthResult
     typealias SignupHandler = @Sendable (AccountRole, String, String, String, String) async throws -> AuthResult
@@ -99,6 +104,7 @@ final class MockAuthService: AuthServicing, @unchecked Sendable {
         try await signupHandler(role, email, password, name, phone)
     }
 }
+#endif
 
 actor InMemoryRoleStore: RoleStoring {
     private var role: AccountRole?

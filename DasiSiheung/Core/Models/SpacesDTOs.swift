@@ -175,6 +175,7 @@ struct SpaceSummaryDTO: Codable, Sendable {
     var favoriteCount: Int = 0
     var reviewCount: Int = 0
     var ratingAverage: Double = 0.0
+    var availableToday: Bool = true
 }
 
 extension SpaceSummaryDTO {
@@ -196,5 +197,6 @@ extension SpaceSummaryDTO {
         favoriteCount = try values.decodeIfPresent(Int.self, forKey: .favoriteCount) ?? 0
         reviewCount = try values.decodeIfPresent(Int.self, forKey: .reviewCount) ?? 0
         ratingAverage = try values.decodeIfPresent(Double.self, forKey: .ratingAverage) ?? 0.0
+        availableToday = try values.decodeIfPresent(Bool.self, forKey: .availableToday) ?? true
     }
 }

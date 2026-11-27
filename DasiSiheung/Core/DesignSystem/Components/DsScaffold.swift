@@ -51,8 +51,7 @@ struct DsTopBar<Actions: View>: View {
         }
         .padding(.leading, onBack == nil ? DsSpace.gutter : 4)
         .padding(.trailing, 4)
-        .frame(maxWidth: .infinity)
-        .frame(height: 56)
+        .frame(maxWidth: .infinity, minHeight: 56)
         .background(DsColor.bg.ignoresSafeArea(edges: .top))
     }
 }
@@ -89,8 +88,7 @@ struct DsTopBarHome: View {
         }
         .padding(.leading, DsSpace.gutter)
         .padding(.trailing, 4)
-        .frame(maxWidth: .infinity)
-        .frame(height: 56)
+        .frame(maxWidth: .infinity, minHeight: 56)
         .background(DsColor.bg.ignoresSafeArea(edges: .top))
     }
 }

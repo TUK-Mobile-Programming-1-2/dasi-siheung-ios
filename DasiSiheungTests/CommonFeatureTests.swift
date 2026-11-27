@@ -547,25 +547,36 @@ final class CommonFeatureTests: XCTestCase {
                 - scrollView.bounds.maxY
             return remaining <= 5
         }
+        @MainActor
+        func waitUntil(timeoutMs: Int = 2000, condition: () -> Bool) async throws {
+            let stepMs = 50
+            let attempts = max(1, timeoutMs / stepMs)
+            for _ in 0..<attempts {
+                hosting.view.layoutIfNeeded()
+                if condition() { return }
+                try await Task.sleep(for: .milliseconds(stepMs))
+            }
+        }
 
         try await waitForLayout()
         let scrollView = try XCTUnwrap(findScrollView(in: hosting.view))
+        try await waitUntil { isAtBottom(scrollView) }
         XCTAssertTrue(isAtBottom(scrollView))
         scrollView.setContentOffset(CGPoint(x: 0, y: 120), animated: false)
         try await waitForLayout()
         let historyOffset = scrollView.contentOffset.y
 
         fixture.messages.append(36)
-        try await waitForLayout()
+        try await waitUntil { abs(scrollView.contentOffset.y - historyOffset) <= 3 }
         XCTAssertEqual(scrollView.contentOffset.y, historyOffset, accuracy: 3)
 
         fixture.messages.append(37)
         fixture.sentID = 37
-        try await waitForLayout()
+        try await waitUntil { isAtBottom(scrollView) }
         XCTAssertTrue(isAtBottom(scrollView))
 
         fixture.messages.append(38)
-        try await waitForLayout()
+        try await waitUntil { isAtBottom(scrollView) }
         XCTAssertTrue(isAtBottom(scrollView))
     }
 

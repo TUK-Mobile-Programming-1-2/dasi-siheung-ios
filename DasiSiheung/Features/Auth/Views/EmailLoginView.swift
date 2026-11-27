@@ -100,9 +100,11 @@ struct EmailLoginView: View {
                             DsFakeDataBanner(bannerMessage)
                         }
 
+                        #if DEBUG
                         if model.isDemo {
                             DsFakeDataBanner(AuthMessages.demoAuthNotice)
                         }
+                        #endif
 
                         Button(action: onSignup) {
                             (Text("아직 회원이 아니신가요?  ").foregroundColor(DsColor.textSub)

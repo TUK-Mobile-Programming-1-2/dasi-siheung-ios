@@ -376,10 +376,12 @@ struct DsPillSegmented: View {
                     Text(option)
                         .dsTypography(DsType.label)
                         .foregroundStyle(isSelected ? DsColor.bg : DsColor.text)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(isSelected ? DsColor.text : Color.clear)
                         .clipShape(Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -391,7 +393,7 @@ struct DsPillSegmented: View {
     }
 }
 
-/// v3/Chip. 높이 40, 알약.
+/// v3/Chip. 시각 높이 40, 터치 영역 최소 44pt 알약.
 struct DsChip: View {
     private let label: String
     private let selected: Bool
@@ -410,7 +412,8 @@ struct DsChip: View {
                 .foregroundStyle(selected ? DsColor.bg : DsColor.text)
                 .lineLimit(1)
                 .padding(.horizontal, DsSpace.gutter)
-                .frame(height: 40)
+                .padding(.vertical, 10)
+                .frame(minHeight: 40)
                 .background(selected ? DsColor.text : DsColor.surfaceRaised)
                 .clipShape(Capsule())
                 .overlay {
@@ -419,6 +422,8 @@ struct DsChip: View {
                             .strokeBorder(DsColor.line, lineWidth: 1)
                     }
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(DsPressButtonStyle(cornerRadius: DsRadius.pill))
         .accessibilityAddTraits(selected ? .isSelected : [])

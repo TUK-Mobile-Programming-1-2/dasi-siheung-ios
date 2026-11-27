@@ -21,20 +21,27 @@ struct AuthFlowView: View {
     @State private var signupModel: SignupModel
 
     init(
-        authService: any AuthServicing = MockAuthService(),
+        authService: (any AuthServicing)? = nil,
         roleStore: any RoleStoring = InMemoryRoleStore(),
         savedRole: AccountRole? = nil,
         sessionExpired: Bool = false,
         accountWithdrawn: Bool = false,
         onAuthenticated: ((AccountRole) -> Void)? = nil
     ) {
+        let resolvedAuthService: any AuthServicing = authService ?? {
+            #if DEBUG
+            return MockAuthService()
+            #else
+            return LiveAuthService()
+            #endif
+        }()
         self.roleStore = roleStore
         self.savedRole = savedRole
         self.sessionExpired = sessionExpired
         self.accountWithdrawn = accountWithdrawn
         _emailLoginModel = State(
             initialValue: EmailLoginModel(
-                authService: authService,
+                authService: resolvedAuthService,
                 onAuthenticated: onAuthenticated
             )
         )
@@ -45,7 +52,7 @@ struct AuthFlowView: View {
             initialValue: RoleSelectionModel(roleStore: roleStore, initialRole: savedRole)
         )
         _signupModel = State(
-            initialValue: SignupModel(authService: authService)
+            initialValue: SignupModel(authService: resolvedAuthService)
         )
     }
 

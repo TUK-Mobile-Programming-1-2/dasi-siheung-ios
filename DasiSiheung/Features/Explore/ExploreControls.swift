@@ -1178,9 +1178,11 @@ struct SpaceListCard: View {
                         DsImage(url: ExploreFormat.media(space.thumbnailUrl), cornerRadius: DsRadius.card)
                             .frame(maxWidth: .infinity)
                             .frame(height: 204)
-                        ExplorePill("오늘 예약 가능", tone: .raised)
-                            .padding(.top, 14)
-                            .padding(.leading, 14)
+                        if space.availableToday {
+                            ExplorePill("오늘 예약 가능", tone: .raised)
+                                .padding(.top, 14)
+                                .padding(.leading, 14)
+                        }
                     }
                     .padding(.bottom, 4)
 
@@ -1231,8 +1233,11 @@ struct ExploreRemovableChip: View {
             }
             .padding(.leading, 16)
             .padding(.trailing, 12)
-            .frame(height: 40)
+            .padding(.vertical, 10)
+            .frame(minHeight: 40)
             .background(DsColor.text, in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(DsPressButtonStyle(cornerRadius: DsRadius.pill))
         .accessibilityLabel("\(label) 조건 빼기")

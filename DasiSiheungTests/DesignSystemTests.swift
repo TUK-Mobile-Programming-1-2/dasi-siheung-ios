@@ -446,4 +446,25 @@ final class DesignSystemTests: XCTestCase {
         XCTAssertGreaterThan(longOther.height, 60, "Long message should wrap across multiple lines")
         XCTAssertLessThanOrEqual(longOther.maxX, 328, "Long message should preserve at least 32pt spacer on trailing edge")
     }
+
+    func testPrivacyManifestDeclaresUserDefaultsReasonAndNoTracking() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let data = try Data(contentsOf: url)
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(plist["NSPrivacyTracking"] as? Bool, false)
+        let apis = try XCTUnwrap(plist["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let userDefaultsEntry = try XCTUnwrap(
+            apis.first { ($0["NSPrivacyAccessedAPIType"] as? String) == "NSPrivacyAccessedAPICategoryUserDefaults" }
+        )
+        let reasons = try XCTUnwrap(userDefaultsEntry["NSPrivacyAccessedAPITypeReasons"] as? [String])
+        XCTAssertTrue(reasons.contains("CA92.1"))
+    }
+
+    func testInfoPlistDeclaresExemptEncryptionAndLocationDescription() throws {
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "ITSAppUsesNonExemptEncryption") as? Bool, false)
+        let locationUsage = try XCTUnwrap(
+            Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") as? String
+        )
+        XCTAssertFalse(locationUsage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
 }

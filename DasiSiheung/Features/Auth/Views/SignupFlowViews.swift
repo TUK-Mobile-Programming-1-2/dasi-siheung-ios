@@ -299,13 +299,23 @@ private struct AccountStepView: View {
         )
     }
 
+    private var submitButtonTitle: String {
+        #if DEBUG
+        return model.isDemo ? "가입 정보 확인" : "가입하기"
+        #else
+        return "가입하기"
+        #endif
+    }
+
     var body: some View {
         SignupScaffold(step: .account, onBack: onBack) {
+            #if DEBUG
             if model.isDemo {
                 DsFakeDataBanner(AuthMessages.demoAuthNotice)
             }
+            #endif
             DsPrimaryButton(
-                model.isDemo ? "가입 정보 확인" : "가입하기",
+                submitButtonTitle,
                 enabled: model.canSubmit,
                 loading: model.isSubmitting
             ) {
@@ -456,6 +466,22 @@ private struct DoneStepView: View {
         }
     }
 
+    private var doneTitle: String {
+        #if DEBUG
+        return model.isDemo ? "가입 정보 확인" : "가입이 완료되었어요"
+        #else
+        return "가입이 완료되었어요"
+        #endif
+    }
+
+    private var doneSubtitle: String {
+        #if DEBUG
+        return model.isDemo ? "실제 가입은 서버 연결 후 가능해요." : "가입한 이메일로 로그인해 주세요."
+        #else
+        return "가입한 이메일로 로그인해 주세요."
+        #endif
+    }
+
     var body: some View {
         let isProvider = role == .provider
         VStack(spacing: 0) {
@@ -469,18 +495,20 @@ private struct DoneStepView: View {
                         }
 
                     VStack(alignment: .leading, spacing: DsSpace.sm) {
-                        Text(model.isDemo ? "가입 정보 확인" : "가입이 완료되었어요")
+                        Text(doneTitle)
                             .dsTypography(DsType.display)
                             .foregroundStyle(DsColor.text)
                             .accessibilityAddTraits(.isHeader)
-                        Text(model.isDemo ? "실제 가입은 서버 연결 후 가능해요." : "가입한 이메일로 로그인해 주세요.")
+                        Text(doneSubtitle)
                             .dsTypography(DsType.body)
                             .foregroundStyle(DsColor.textSub)
                     }
 
+                    #if DEBUG
                     if model.isDemo {
                         DsFakeDataBanner("개발용 화면이에요 · 서버 연결 전이라 실제 계정은 만들어지지 않았어요")
                     }
+                    #endif
 
                     VStack(spacing: DsSpace.md) {
                         SignupSummaryRow(label: "이메일", value: model.email)
