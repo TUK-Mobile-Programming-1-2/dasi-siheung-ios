@@ -17,7 +17,7 @@ struct ReportView: View {
         _viewModel = State(
             initialValue: ReportViewModel(
                 target: target,
-                service: service ?? LiveSupportService()
+                service: service ?? AppServices.support
             )
         )
     }

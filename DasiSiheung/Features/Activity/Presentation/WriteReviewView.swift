@@ -11,7 +11,7 @@ struct WriteReviewView: View {
         applicationId: String,
         reviewId: String? = nil,
         preloadedReview: ActivityMyReview? = nil,
-        service: any ActivityServiceProtocol = LiveActivityService(),
+        service: any ActivityServiceProtocol = AppServices.activity,
         onBack: @escaping () -> Void,
         onSpaceReviews: @escaping (String) -> Void,
         onApplications: @escaping () -> Void

@@ -35,7 +35,7 @@ struct SettingsView: View {
 
     init(
         profile: CommonMyProfile,
-        service: any AccountServiceProtocol = LiveAccountService(),
+        service: any AccountServiceProtocol = AppServices.account,
         appVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0",
         onBack: @escaping () -> Void,
         onProfile: @escaping () -> Void,
@@ -361,7 +361,7 @@ struct DndView: View {
 
     init(
         profile: CommonMyProfile,
-        service: any AccountServiceProtocol = LiveAccountService(),
+        service: any AccountServiceProtocol = AppServices.account,
         onBack: @escaping () -> Void
     ) {
         self.onBack = onBack

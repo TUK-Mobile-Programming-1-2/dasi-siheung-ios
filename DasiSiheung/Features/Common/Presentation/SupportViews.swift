@@ -7,7 +7,7 @@ struct BlockedUsersView: View {
     @State private var viewModel: BlockedUsersViewModel
 
     init(
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         onBack: @escaping () -> Void
     ) {
         self.onBack = onBack
@@ -77,7 +77,7 @@ struct NoticesView: View {
     @State private var viewModel: NoticesViewModel
 
     init(
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         onBack: @escaping () -> Void,
         onOpen: @escaping (String) -> Void
     ) {
@@ -140,7 +140,7 @@ struct NoticeDetailView: View {
 
     init(
         noticeId: String,
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         onBack: @escaping () -> Void
     ) {
         self.noticeId = noticeId
@@ -194,7 +194,7 @@ struct FaqView: View {
     @State private var expandedIndex: Int = 0
 
     init(
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         onBack: @escaping () -> Void
     ) {
         self.onBack = onBack
@@ -262,7 +262,7 @@ struct MyReportsView: View {
     @State private var viewModel: MyReportsViewModel
 
     init(
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         onBack: @escaping () -> Void,
         onOpenDetail: @escaping (String) -> Void = { _ in }
     ) {
@@ -333,7 +333,7 @@ struct MyReportDetailView: View {
 
     init(
         reportId: String,
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         onBack: @escaping () -> Void
     ) {
         self.onBack = onBack

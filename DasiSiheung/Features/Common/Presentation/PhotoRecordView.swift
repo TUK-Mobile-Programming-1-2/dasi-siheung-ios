@@ -27,7 +27,7 @@ struct PhotoRecordView: View {
         _viewModel = State(
             initialValue: PhotoRecordViewModel(
                 applicationId: applicationId,
-                service: service ?? LivePhotoRecordService()
+                service: service ?? AppServices.photoRecord
             )
         )
     }

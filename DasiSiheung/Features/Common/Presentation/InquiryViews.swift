@@ -18,7 +18,7 @@ struct InquiryView: View {
     @State private var toast = DsToastState()
 
     init(
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         ownerId: Int64? = nil,
         onBack: @escaping () -> Void,
         onOpenHistory: (() -> Void)? = nil
@@ -295,7 +295,7 @@ struct InquiryHistoryView: View {
     @State private var viewModel: InquiryHistoryViewModel
 
     init(
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         onBack: @escaping () -> Void,
         onOpenDetail: @escaping (Int64) -> Void = { _ in }
     ) {
@@ -353,7 +353,7 @@ struct InquiryDetailView: View {
 
     init(
         inquiryId: Int64,
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         onBack: @escaping () -> Void
     ) {
         self.onBack = onBack

@@ -23,7 +23,7 @@ struct PostWriteView: View {
     init(
         startCategory: CommunityPostCategory? = nil,
         editingId: String? = nil,
-        service: any CommunityServiceProtocol = LiveCommunityService(),
+        service: any CommunityServiceProtocol = AppServices.community,
         onBack: @escaping () -> Void,
         onPosted: @escaping (String) -> Void,
         onViewSavedPost: ((String) -> Void)? = nil

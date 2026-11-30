@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct CreatorHomeView: View {
-    var client: APIClient = .shared
+    var client: APIClient = AppServices.apiClient
     @Environment(AppState.self) private var router
     var body: some View {
         if let owner = router.session, owner.identity?.role == .creator {

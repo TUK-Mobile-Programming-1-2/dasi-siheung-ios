@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ProviderWorkspace<Tabs: View>: View {
     @Bindable var appState: AppState
-    var client = APIClient.shared
+    var client = AppServices.apiClient
     let tabs: (ProviderModel, Binding<ProviderTab>) -> Tabs
 
     var body: some View {

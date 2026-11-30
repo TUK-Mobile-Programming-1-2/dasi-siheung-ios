@@ -20,7 +20,7 @@ struct ChatRoomView: View {
     init(
         conversationId: String,
         role: AccountRole? = nil,
-        service: any ChatServiceProtocol = LiveChatService(),
+        service: any ChatServiceProtocol = AppServices.chat,
         onBack: @escaping () -> Void,
         onReport: @escaping (CommonReportTarget) -> Void,
         onOpenSpace: ((Int64) -> Void)? = nil

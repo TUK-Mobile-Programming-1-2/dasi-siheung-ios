@@ -15,7 +15,7 @@ struct AccountInfoView: View {
 
     init(
         profile: CommonMyProfile,
-        service: any AccountServiceProtocol = LiveAccountService(),
+        service: any AccountServiceProtocol = AppServices.account,
         openWithdrawOnStart: Bool = false,
         onBack: @escaping () -> Void,
         onWithdrawn: @escaping () -> Void = {}

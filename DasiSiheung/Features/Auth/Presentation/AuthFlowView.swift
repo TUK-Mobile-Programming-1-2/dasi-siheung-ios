@@ -28,13 +28,7 @@ struct AuthFlowView: View {
         accountWithdrawn: Bool = false,
         onAuthenticated: ((AccountRole) -> Void)? = nil
     ) {
-        let resolvedAuthService: any AuthServicing = authService ?? {
-            #if DEBUG
-            return MockAuthService()
-            #else
-            return LiveAuthService()
-            #endif
-        }()
+        let resolvedAuthService: any AuthServicing = authService ?? AppServices.auth
         self.roleStore = roleStore
         self.savedRole = savedRole
         self.sessionExpired = sessionExpired

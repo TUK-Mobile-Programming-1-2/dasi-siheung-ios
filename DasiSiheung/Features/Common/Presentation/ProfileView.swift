@@ -11,7 +11,7 @@ struct ProfileView: View {
 
     init(
         profile: CommonMyProfile,
-        service: any AccountServiceProtocol = LiveAccountService(),
+        service: any AccountServiceProtocol = AppServices.account,
         onProfileUpdated: @escaping (CommonMyProfile) -> Void = { _ in },
         onBack: @escaping () -> Void
     ) {

@@ -20,7 +20,7 @@ struct CommunityFeedView: View {
     @State private var fabExpanded = true
 
     init(onNotifications: @escaping () -> Void = {}) {
-        let live = LiveCommunityService()
+        let live = AppServices.community
         self.service = live
         self._viewModel = State(initialValue: FeedViewModel(service: live))
         self.onNotifications = onNotifications

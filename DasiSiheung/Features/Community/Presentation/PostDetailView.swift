@@ -39,7 +39,7 @@ struct PostDetailView: View {
 
     init(
         postId: String,
-        service: any CommunityServiceProtocol = LiveCommunityService(),
+        service: any CommunityServiceProtocol = AppServices.community,
         onBack: @escaping () -> Void,
         onEdit: @escaping (String) -> Void,
         onDeleted: @escaping () -> Void,

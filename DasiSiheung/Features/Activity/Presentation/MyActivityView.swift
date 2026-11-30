@@ -39,7 +39,7 @@ struct MyActivityView: View {
         onOpenSpace: ((Int64) -> Void)? = nil,
         onOpenApplication: ((Int64) -> Void)? = nil
     ) {
-        let live = LiveActivityService()
+        let live = AppServices.activity
         self.service = live
         self._viewModel = State(initialValue: ActivityViewModel(service: live))
         self.requestedTabIndex = requestedTabIndex

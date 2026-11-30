@@ -32,8 +32,8 @@ struct ChatListView: View {
         self.onBrowseSpaces = onBrowseSpaces
         self.onOpenSpace = onOpenSpace
         self.exploreRouter = exploreRouter
-        self.service = LiveChatService()
-        _viewModel = State(initialValue: ChatListViewModel(role: role, service: LiveChatService()))
+        self.service = AppServices.chat
+        _viewModel = State(initialValue: ChatListViewModel(role: role, service: AppServices.chat))
     }
 
     init(
