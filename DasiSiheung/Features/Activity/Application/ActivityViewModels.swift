@@ -42,7 +42,7 @@ final class ActivityViewModel {
     }
 
     init(
-        service: any ActivityServiceProtocol = LiveActivityService(),
+        service: any ActivityServiceProtocol = AppServices.activity,
         today: @escaping () -> Date = { Date() },
         startImmediately: Bool = true
     ) {
@@ -358,7 +358,7 @@ final class WriteReviewViewModel {
         applicationId: String,
         reviewId: String? = nil,
         preloadedReview: ActivityMyReview? = nil,
-        service: any ActivityServiceProtocol = LiveActivityService(),
+        service: any ActivityServiceProtocol = AppServices.activity,
         today: @escaping () -> Date = { Date() },
         startImmediately: Bool = true
     ) {

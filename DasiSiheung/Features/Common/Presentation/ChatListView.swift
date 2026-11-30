@@ -32,8 +32,9 @@ struct ChatListView: View {
         self.onBrowseSpaces = onBrowseSpaces
         self.onOpenSpace = onOpenSpace
         self.exploreRouter = exploreRouter
-        self.service = AppServices.chat
-        _viewModel = State(initialValue: ChatListViewModel(role: role, service: AppServices.chat))
+        let service = AppServices.chat
+        self.service = service
+        _viewModel = State(initialValue: ChatListViewModel(role: role, service: service))
     }
 
     init(

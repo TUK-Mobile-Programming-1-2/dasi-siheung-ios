@@ -15,7 +15,7 @@ struct RootView: View {
                 }
             case .auth:
                 AuthFlowView(
-                    authService: LiveAuthService(),
+                    authService: AppServices.auth,
                     roleStore: UserDefaultsRoleStore(),
                     savedRole: appState.signupRole,
                     sessionExpired: appState.notice == .expired,

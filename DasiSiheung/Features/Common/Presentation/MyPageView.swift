@@ -50,9 +50,10 @@ struct MyPageView: View {
         self.onOpenFavorites = onOpenFavorites
         self.onOpenReviews = onOpenReviews
         self.onOpenChats = onOpenChats
-        self.accountService = AppServices.account
+        let accountService = AppServices.account
+        self.accountService = accountService
         self.supportService = AppServices.support
-        _viewModel = State(initialValue: MyPageViewModel(role: role, service: AppServices.account))
+        _viewModel = State(initialValue: MyPageViewModel(role: role, service: accountService))
     }
 
     var body: some View {

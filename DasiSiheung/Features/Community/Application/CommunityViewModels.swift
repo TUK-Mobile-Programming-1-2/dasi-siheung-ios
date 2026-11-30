@@ -52,7 +52,7 @@ final class FeedViewModel {
     @ObservationIgnored private var loadMoreTask: Task<Void, Never>?
     @ObservationIgnored private var revisionTask: Task<Void, Never>?
 
-    init(service: any CommunityServiceProtocol = LiveCommunityService(), startImmediately: Bool = true) {
+    init(service: any CommunityServiceProtocol = AppServices.community, startImmediately: Bool = true) {
         self.service = service
         self.neighborhood = service.neighborhood
         if startImmediately {
@@ -211,7 +211,7 @@ final class PostDetailViewModel {
 
     init(
         postId: String,
-        service: any CommunityServiceProtocol = LiveCommunityService(),
+        service: any CommunityServiceProtocol = AppServices.community,
         startImmediately: Bool = true
     ) {
         self.postId = postId
@@ -530,7 +530,7 @@ final class PostWriteViewModel {
     init(
         startCategory: CommunityPostCategory? = nil,
         editingId: String? = nil,
-        service: any CommunityServiceProtocol = LiveCommunityService()
+        service: any CommunityServiceProtocol = AppServices.community
     ) {
         self.service = service
         let cleanEditingId = editingId?.isEmpty == true ? nil : editingId

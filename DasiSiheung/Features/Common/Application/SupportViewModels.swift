@@ -28,7 +28,7 @@ final class ReportViewModel {
 
     init(
         target: CommonReportTarget,
-        service: any CommonSupportServiceProtocol = LiveSupportService()
+        service: any CommonSupportServiceProtocol = AppServices.support
     ) {
         self.target = target
         self.service = service
@@ -114,7 +114,7 @@ final class PhotoRecordViewModel {
 
     init(
         applicationId: String,
-        service: any PhotoRecordServiceProtocol = LivePhotoRecordService()
+        service: any PhotoRecordServiceProtocol = AppServices.photoRecord
     ) {
         self.applicationId = applicationId
         self.service = service
@@ -267,7 +267,7 @@ final class NoticesViewModel {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var skeletonTask: Task<Void, Never>?
 
-    init(service: any CommonSupportServiceProtocol = LiveSupportService(), autoLoad: Bool = true) {
+    init(service: any CommonSupportServiceProtocol = AppServices.support, autoLoad: Bool = true) {
         self.service = service
         if autoLoad {
             load()
@@ -328,7 +328,7 @@ final class NoticeDetailViewModel {
 
     init(
         noticeId: String,
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         autoLoad: Bool = true
     ) {
         self.noticeId = noticeId
@@ -397,7 +397,7 @@ final class FaqViewModel {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var skeletonTask: Task<Void, Never>?
 
-    init(service: any CommonSupportServiceProtocol = LiveSupportService(), autoLoad: Bool = true) {
+    init(service: any CommonSupportServiceProtocol = AppServices.support, autoLoad: Bool = true) {
         self.service = service
         if autoLoad {
             reload()
@@ -451,7 +451,7 @@ final class MyReportsViewModel {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var skeletonTask: Task<Void, Never>?
 
-    init(service: any CommonSupportServiceProtocol = LiveSupportService(), autoLoad: Bool = true) {
+    init(service: any CommonSupportServiceProtocol = AppServices.support, autoLoad: Bool = true) {
         self.service = service
         if autoLoad {
             reload()
@@ -506,7 +506,7 @@ final class MyReportDetailViewModel {
 
     init(
         reportId: String,
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         autoLoad: Bool = true
     ) {
         self.reportId = reportId
@@ -564,7 +564,7 @@ final class BlockedUsersViewModel {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var skeletonTask: Task<Void, Never>?
 
-    init(service: any CommonSupportServiceProtocol = LiveSupportService(), autoLoad: Bool = true) {
+    init(service: any CommonSupportServiceProtocol = AppServices.support, autoLoad: Bool = true) {
         self.service = service
         if autoLoad {
             reload()
@@ -639,7 +639,7 @@ final class InquiryViewModel {
     private(set) var pending: PendingInquiryUpload?
 
     init(
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         ownerId: Int64? = nil,
         defaults: UserDefaults = .standard
     ) {
@@ -789,7 +789,7 @@ final class InquiryHistoryViewModel {
 
     init(
         detailId: Int64? = nil,
-        service: any CommonSupportServiceProtocol = LiveSupportService(),
+        service: any CommonSupportServiceProtocol = AppServices.support,
         autoLoad: Bool = true
     ) {
         self.detailId = detailId

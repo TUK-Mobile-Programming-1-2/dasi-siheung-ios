@@ -15,7 +15,7 @@ final class MyPageViewModel {
 
     init(
         role: AccountRole,
-        service: any AccountServiceProtocol = LiveAccountService()
+        service: any AccountServiceProtocol = AppServices.account
     ) {
         self.role = role
         self.service = service
@@ -75,7 +75,7 @@ final class SettingsViewModel {
 
     init(
         profile: CommonMyProfile,
-        service: any AccountServiceProtocol = LiveAccountService(),
+        service: any AccountServiceProtocol = AppServices.account,
         themeStore: ThemeModeStore? = nil,
         cacheDirectory: URL? = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
         urlCache: URLCache = .shared
@@ -247,7 +247,7 @@ final class AccountInfoViewModel {
 
     init(
         profile: CommonMyProfile,
-        service: any AccountServiceProtocol = LiveAccountService()
+        service: any AccountServiceProtocol = AppServices.account
     ) {
         self.profile = profile
         self.service = service
@@ -327,7 +327,7 @@ final class ProfileViewModel {
 
     init(
         profile: CommonMyProfile,
-        service: any AccountServiceProtocol = LiveAccountService(),
+        service: any AccountServiceProtocol = AppServices.account,
         onProfileUpdated: @escaping (CommonMyProfile) -> Void = { _ in }
     ) {
         self.profile = profile

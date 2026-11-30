@@ -41,7 +41,7 @@ final class ChatListViewModel {
 
     init(
         role: AccountRole?,
-        service: any ChatServiceProtocol = LiveChatService(),
+        service: any ChatServiceProtocol = AppServices.chat,
         autoLoad: Bool = true
     ) {
         self.role = role
@@ -147,7 +147,7 @@ final class ChatRoomViewModel {
     init(
         conversationId: String,
         role: AccountRole? = nil,
-        service: any ChatServiceProtocol = LiveChatService(),
+        service: any ChatServiceProtocol = AppServices.chat,
         autoLoad: Bool = true
     ) {
         self.conversationId = conversationId
