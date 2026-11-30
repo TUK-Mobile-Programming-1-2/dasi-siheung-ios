@@ -270,7 +270,9 @@ final class ExploreTests: XCTestCase {
         XCTAssertNil(state.filter.people)
         XCTAssertEqual(state.people, 1)
 
-        let nextPeriod = period(1, 3)
+        // setDates validates against the real clock, so build the period from it.
+        let realToday = ExploreDate.today
+        let nextPeriod = RentalPeriod(start: ExploreDate.adding(1, to: realToday), end: ExploreDate.adding(3, to: realToday))
         state.setDates(nextPeriod)
         XCTAssertEqual(state.filter.period, nextPeriod)
         XCTAssertEqual(state.dates, nextPeriod)
@@ -286,7 +288,7 @@ final class ExploreTests: XCTestCase {
         XCTAssertNil(state.filter.people)
 
         state.setDates(nextPeriod)
-        state.refreshDates(today: day(2))
+        state.refreshDates(today: ExploreDate.adding(2, to: realToday))
         XCTAssertNil(state.filter.period)
     }
 }
