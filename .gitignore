@@ -37,3 +37,9 @@ GoogleService-Info.plist
 .gemini/
 *.log
 *.tmp
+
+# Local agent tooling state (Ruflo / claude-flow)
+.claude-flow/
+ruvector.db
+agentdb.rvf
+agentdb.rvf.lock

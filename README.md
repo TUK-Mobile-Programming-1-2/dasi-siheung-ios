@@ -2,7 +2,9 @@
 
 > 시흥의 빈 상가를 팝업·전시·체험 같은 단기 활동과 연결하는 **다시, 시흥**의 iOS 앱
 
-Android 앱([dasi-siheung-android](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android))의 화면 흐름과 기능을 옮기기 위한 SwiftUI 기반 iOS 프로젝트입니다. 현재 역할 선택, 역할별 탭, 샘플 공간을 표시하는 MapKit 지도, 서버 상태 확인을 실행할 수 있습니다. 로그인, 공간 신청, 채팅 등 아래 기능 표는 구현 목표입니다.
+Android 앱([dasi-siheung-android](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android))의 화면 흐름과 기능을 옮긴 SwiftUI 기반 iOS 프로젝트입니다. 운영 Spring Boot 백엔드(`Core/Config/AppConfig.swift`, 환경 변수 `DASI_API_BASE_URL`로 변경 가능)에 연결되며, 아래 기능 표의 항목은 대부분 구현되어 있습니다.
+
+**남은 작업**: FAQ 내용(현재 "준비 중" 안내), 출시용 법적 URL·문의 이메일(`PRIVACY_POLICY_URL`, `TERMS_OF_SERVICE_URL`, `LOCATION_TERMS_URL`, `ACCOUNT_DELETION_URL`, `SUPPORT_EMAIL`을 Info.plist에 추가).
 
 ## Android 대비 변경·제외 사항
 
@@ -19,30 +21,31 @@ Android 앱([dasi-siheung-android](https://github.com/TUK-Mobile-Programming-1-2
 
 ## 프로젝트 구조
 
+기능(Feature)별로 나누고, 각 기능 안을 DDD식 4개 계층으로 나눕니다. 의존 방향은 `Presentation → Application → Domain ← Infrastructure`입니다.
+
 ```text
 DasiSiheung/
-├── App/                  # 앱 진입점 및 역할별 루트 내비게이션
+├── App/                      # 앱 진입점·루트 내비게이션(Composition Root)
 ├── Core/
-│   ├── Config/           # 서버 Base URL 및 앱 환경 설정
-│   ├── DesignSystem/     # Light/Dark 컬러·간격·모서리 토큰 (DsTheme)
-│   ├── Models/           # 공용 도메인 모델 및 탭 정의
-│   └── Network/          # URLSession async/await API 클라이언트
-├── Features/
-│   ├── Auth/             # 01 인증·온보딩
-│   ├── Explore/          # 02~03 창작자 홈·탐색·MapKit 지도·공간 상세·신청
-│   ├── Community/        # 04 동네생활
-│   ├── Common/           # 05 채팅·07 마이·설정
-│   ├── Activity/         # 06 내 활동
-│   └── Provider/         # 08 내 공간·등록·09 받은 신청
-└── Resources/            # Assets, 앱 아이콘
+│   ├── Config/               # 서버 Base URL, 법적 URL 설정
+│   ├── Domain/               # 공용 도메인 모델(AccountRole, Session)
+│   ├── Infrastructure/       # APIClient·Endpoints·DTOs, Keychain 등 저장소
+│   └── DesignSystem/         # 컬러·타이포·아이콘 토큰, Ds* 컴포넌트
+├── Features/                 # Auth · Explore · Community · Activity · Provider · Common
+│   └── <Feature>/
+│       ├── Domain/           # 엔티티·값 객체·규칙·검증·드래프트
+│       ├── Application/      # ViewModel·상태 모델(유스케이스 조합)
+│       ├── Infrastructure/   # 서비스(API 호출)·로컬 저장소
+│       └── Presentation/     # SwiftUI View
+└── Resources/                # Assets, 앱 아이콘
 ```
 
 ## 기술 스택
 
 - **Swift / SwiftUI** (iOS 17.0+)
 - **MapKit** (공간 지도 탐색 및 위치 선택)
-- **URLSession (async/await) & Codable** (REST API 연동)
-- **XCTest** (단위 테스트)
+- **URLSession (async/await) & Codable** (REST API 연동, `APIClient` actor로 토큰 갱신·세션 관리)
+- **XCTest** (단위 테스트 140여 개)
 
 ## 빌드·실행
 

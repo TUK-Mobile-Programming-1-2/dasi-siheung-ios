@@ -271,7 +271,7 @@ final class ExploreTests: XCTestCase {
         XCTAssertEqual(state.people, 1)
 
         let nextPeriod = period(1, 3)
-        state.setDates(nextPeriod)
+        state.setDates(nextPeriod, today: today)
         XCTAssertEqual(state.filter.period, nextPeriod)
         XCTAssertEqual(state.dates, nextPeriod)
 
@@ -285,7 +285,7 @@ final class ExploreTests: XCTestCase {
         state.clearPeople()
         XCTAssertNil(state.filter.people)
 
-        state.setDates(nextPeriod)
+        state.setDates(nextPeriod, today: today)
         state.refreshDates(today: day(2))
         XCTAssertNil(state.filter.period)
     }
