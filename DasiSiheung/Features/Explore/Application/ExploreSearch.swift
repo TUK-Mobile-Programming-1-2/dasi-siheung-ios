@@ -147,9 +147,9 @@ final class ExploreState {
         guard router.session == api.owner, path.last == .apply(space) else { return }
         path = Array(path.dropLast()) + [.application(id)]
     }
-    func setDates(_ value: RentalPeriod) {
+    func setDates(_ value: RentalPeriod, today: Date = ExploreDate.today) {
         dates = value
-        filter.period = value.searchable() ? value : nil
+        filter.period = value.searchable(today: today) ? value : nil
     }
     func clearDates() {
         filter.period = nil

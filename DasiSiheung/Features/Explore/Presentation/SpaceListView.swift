@@ -286,7 +286,7 @@ struct SpaceListView: View {
                     period: state.filter.period,
                     latest: ExploreDate.adding(90, to: ExploreDate.today),
                     onClear: { state.clearDates() },
-                    select: state.setDates
+                    select: { state.setDates($0) }
                 )
             case .people:
                 PeopleSheet(
