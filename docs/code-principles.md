@@ -57,7 +57,7 @@ struct ApplicationID: Hashable, Codable, Sendable { let rawValue: Int64 }
 "있을 수 없는 상태"는 `assert`/`assertionFailure`로 개발 중에 드러냅니다. 출시 빌드에서는 크래시 대신 기본값으로 처리합니다. `fatalError`, `try!`는 쓰지 않습니다(정규식 리터럴처럼 컴파일 시점에 확정된 값은 예외).
 
 ### View는 작게
-한 View가 300줄을 넘거나 `@State`가 많아지면 하위 View로 나눕니다. 작은 View일수록 다시 그려지는 범위가 줄고 읽기 쉽습니다.
+한 파일이 500줄을 넘거나 `@State`가 많아지면 하위 View로 나눕니다. 작은 View일수록 다시 그려지는 범위가 줄고 읽기 쉽습니다.
 
 ### 이름
 Swift API Design Guidelines를 따릅니다. 축약하지 않고, 쓰는 쪽에서 문장처럼 읽히게 짓습니다.
@@ -81,7 +81,15 @@ iOS는 [Android 앱](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-
 
 Android와 다르게 동작해야 하면(푸시 제외, MapKit 사용 등) README의 "Android 대비 변경·제외 사항"에 적습니다.
 
-## 6. PR 체크리스트
+## 6. 기존 코드에 적용하는 방식
+
+이 문서 때문에 기존 코드를 한 번에 고치지 않습니다. **새 코드는 처음부터 따르고, 기존 코드는 기능을 고칠 때 그 범위에서 맞춥니다**(보이스카우트 규칙).
+
+- 기능을 고치면서 그 기능의 ID를 타입으로 감싸고, 500줄 넘는 View를 나누고, 필요한 곳에 `assert`를 넣습니다.
+- 리팩토링만 하는 변경은 기능 변경과 PR을 나눕니다. 리뷰하는 사람이 "동작이 바뀌었는지"를 따로 볼 수 있게 합니다.
+- 구조 규칙(2장)은 이미 지켜지고 있으니, 어기는 변경은 리뷰에서 막습니다.
+
+## 7. PR 체크리스트
 
 - [ ] `Application/`에 `import SwiftUI`가 없다
 - [ ] 화면이 `Live*Service`나 `APIClient`를 직접 만들지 않는다
