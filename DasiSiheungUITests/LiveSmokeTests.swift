@@ -47,6 +47,26 @@ final class LiveSmokeTests: XCTestCase {
         XCTAssertTrue(pendingFilter.waitForExistence(timeout: 15), "received requests did not load")
     }
 
+    func testSettingsHidesPushAndShowsSupportEmail() {
+        signIn(demoChip: "최팝업 (이용자)")
+        tabButton("마이").tap()
+        app.buttons["설정"].tap()
+
+        XCTAssertTrue(app.staticTexts["마케팅 정보 수신"].waitForExistence(timeout: 10))
+        // iOS receives no push notifications, so these must stay hidden.
+        for hidden in ["푸시 알림", "채팅 알림", "활동 알림", "관심 공간 알림", "방해금지 시간"] {
+            XCTAssertFalse(app.staticTexts[hidden].exists, "\(hidden) should be hidden on iOS")
+        }
+
+        let supportEmail = app.staticTexts["feca1804@gmail.com"]
+        for _ in 0..<6 where !supportEmail.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(supportEmail.isHittable, "support email row is missing from settings")
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+    }
+
     // MARK: - Helpers
 
     private func tabButton(_ title: String) -> XCUIElement {

@@ -4,7 +4,7 @@
 
 Android 앱([dasi-siheung-android](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android))의 화면 흐름과 기능을 옮긴 SwiftUI 기반 iOS 프로젝트입니다. 운영 Spring Boot 백엔드(`Core/Config/AppConfig.swift`, 환경 변수 `DASI_API_BASE_URL`로 변경 가능)에 연결되며, 아래 기능 표의 항목은 대부분 구현되어 있습니다.
 
-**남은 작업**: FAQ 내용(현재 "준비 중" 안내), 출시용 법적 URL·문의 이메일(`PRIVACY_POLICY_URL`, `TERMS_OF_SERVICE_URL`, `LOCATION_TERMS_URL`, `ACCOUNT_DELETION_URL`, `SUPPORT_EMAIL`을 Info.plist에 추가).
+**남은 작업**: 출시용 법적 문서 URL(`PRIVACY_POLICY_URL`, `TERMS_OF_SERVICE_URL`, `LOCATION_TERMS_URL`, `ACCOUNT_DELETION_URL`)을 Info.plist에 추가. 지금은 링크를 누르면 "아직 승인된 문서가 연결되지 않았어요" 안내만 보입니다.
 
 ## Android 대비 변경·제외 사항
 
