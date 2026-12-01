@@ -1,21 +1,5 @@
 import Foundation
 
-protocol CommonSupportServiceProtocol: Sendable {
-    func reportReasons(for kind: String) -> [CommonReportReason]
-    func report(target: CommonReportTarget, reason: String, detail: String) async throws
-    func myReports() async throws -> [CommonMyReport]
-    func blockedUsers() async throws -> [CommonBlockedUser]
-    func unblock(memberId: Int64) async throws
-    func notices() async throws -> [CommonNotice]
-    func notice(id: String) async throws -> CommonNotice?
-    func faqs() async throws -> [CommonFaq]
-    func createInquiry(type: String, content: String, photoCount: Int) async throws -> InquiryReceipt
-    func uploadInquiryPhotos(receipt: InquiryReceipt, photosData: [Data]) async throws
-    func myInquiries() async throws -> [InquiryResponse]
-    func inquiry(id: Int64) async throws -> InquiryResponse?
-    func currentMemberId() async -> Int64?
-}
-
 enum SupportServiceError: Error, Equatable, Sendable {
     case invalidTarget
     case invalidInput
@@ -239,12 +223,6 @@ struct LiveSupportService: CommonSupportServiceProtocol {
 }
 
 // MARK: - Photo Record Service
-
-protocol PhotoRecordServiceProtocol: Sendable {
-    func list(applicationId: String) async throws -> [RecordedPhoto]
-    func upload(applicationId: String, phase: ActivityPhotoPhase, photos: [Data]) async throws
-    func delete(applicationId: String, photoId: Int64) async throws
-}
 
 struct LivePhotoRecordService: PhotoRecordServiceProtocol {
     private let client: APIClient
