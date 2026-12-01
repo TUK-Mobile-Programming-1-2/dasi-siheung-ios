@@ -45,7 +45,7 @@ DasiSiheung/
 - **Swift / SwiftUI** (iOS 17.0+)
 - **MapKit** (공간 지도 탐색 및 위치 선택)
 - **URLSession (async/await) & Codable** (REST API 연동, `APIClient` actor로 토큰 갱신·세션 관리)
-- **XCTest** (단위 테스트 140여 개)
+- **XCTest** (단위 테스트 140여 개, XCUITest UI 스모크 테스트)
 
 ## 빌드·실행
 
@@ -56,6 +56,7 @@ CLI 검증:
 
 ```sh
 xcodebuild -project DasiSiheung.xcodeproj -scheme DasiSiheung -destination 'generic/platform=iOS Simulator' build
+xcodebuild test -project DasiSiheung.xcodeproj -scheme DasiSiheung -destination 'platform=iOS Simulator,name=iPhone 17 Pro'   # 단위 테스트
 ```
 
 UI 스모크 테스트(실서버, 조회 전용):
@@ -66,9 +67,16 @@ xcodebuild test -project DasiSiheung.xcodeproj -scheme DasiSiheungUITests -desti
 
 DEBUG 데모 계정으로 로그인해 탭 이동과 서버 데이터 표시를 접근성 트리로 확인합니다. 데이터를 쓰지 않으며, 기본 스킴의 단위 테스트와는 분리되어 있습니다.
 
+## 현재 상태 (2026-12-01)
+
+- 실서버 연동: 이용자·제공자 데모 계정으로 홈, 지도, 채팅, 내 활동, 마이(FAQ), 내 공간, 받은 신청을 확인
+- 단위 테스트 143개, UI 스모크 테스트 3개 통과
+- 설정에서 푸시 알림·방해금지는 숨김(iOS는 푸시 제외), 마케팅 수신 동의와 문의 이메일은 표시
+- 스토어 미배포. 출시 전 법적 문서 URL 4개가 남아 있음
+
 ## 관련 저장소
 
 - [dasi-siheung-android](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android)
 - [dasi-siheung-backend](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-backend)
 - [dasi-siheung-web](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-web)
-- [dasi-siheung-docs](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs)
+- [dasi-siheung-docs](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs) · [dasi-siheung-infra](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-infra) (초기 인계 문서 보관)
