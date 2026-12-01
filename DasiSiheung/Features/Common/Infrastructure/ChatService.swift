@@ -15,8 +15,14 @@ enum ChatServiceError: Error, Equatable, Sendable {
 }
 
 struct LiveChatService: ChatServiceProtocol {
+    private let client: APIClient
+
+    init(client: APIClient = .shared) {
+        self.client = client
+    }
+
     func conversations() async throws -> [CommonConversation] {
-        let dtos = try await APIClient.shared.fetchAllPages(id: \.id) { page, size in
+        let dtos = try await client.fetchAllPages(id: \.id) { page, size in
             Endpoints.conversations(page: page, size: size)
         }
         let todayYMD = CommonFormatters.seoulTodayYMD()
@@ -26,7 +32,7 @@ struct LiveChatService: ChatServiceProtocol {
     func conversation(id: String) async throws -> CommonConversation? {
         guard let cid = Int64(id) else { return nil }
         do {
-            let dto = try await APIClient.shared.send(Endpoints.conversation(id: cid))
+            let dto = try await client.send(Endpoints.conversation(id: cid))
             return Self.mapConversation(dto, todayYMD: CommonFormatters.seoulTodayYMD())
         } catch let error as APIError where error.status == 403 || error.status == 404 {
             return nil
@@ -35,7 +41,7 @@ struct LiveChatService: ChatServiceProtocol {
 
     func messages(conversationId: String, after: Int64?, before: Int64?, size: Int?) async throws -> [CommonChatMessage] {
         guard let cid = Int64(conversationId) else { throw ChatServiceError.invalidConversationId }
-        let dtos = try await APIClient.shared.send(
+        let dtos = try await client.send(
             Endpoints.messages(id: cid, after: after, before: before, size: size ?? 50)
         )
         return dtos.map(Self.mapMessage)
@@ -43,7 +49,7 @@ struct LiveChatService: ChatServiceProtocol {
 
     func sendMessage(conversationId: String, content: String) async throws -> CommonChatMessage {
         guard let cid = Int64(conversationId) else { throw ChatServiceError.invalidConversationId }
-        let dto = try await APIClient.shared.send(
+        let dto = try await client.send(
             Endpoints.sendMessage(id: cid, body: MessageRequest(content: content))
         )
         return Self.mapMessage(dto)
@@ -51,7 +57,7 @@ struct LiveChatService: ChatServiceProtocol {
 
     func markRead(conversationId: String, lastMessageId: Int64) async throws {
         guard let cid = Int64(conversationId) else { throw ChatServiceError.invalidConversationId }
-        _ = try await APIClient.shared.send(
+        _ = try await client.send(
             Endpoints.markRead(id: cid, body: ReadRequest(lastMessageId: lastMessageId))
         )
     }

@@ -13,6 +13,7 @@ protocol CommonSupportServiceProtocol: Sendable {
     func uploadInquiryPhotos(receipt: InquiryReceipt, photosData: [Data]) async throws
     func myInquiries() async throws -> [InquiryResponse]
     func inquiry(id: Int64) async throws -> InquiryResponse?
+    func currentMemberId() async -> Int64?
 }
 
 enum SupportServiceError: Error, Equatable, Sendable {
@@ -33,27 +34,33 @@ protocol InquiryTransportProtocol: Sendable {
 }
 
 struct LiveInquiryTransport: InquiryTransportProtocol {
+    private let client: APIClient
+
+    init(client: APIClient = .shared) {
+        self.client = client
+    }
+
     func currentMemberId() async -> Int64? {
-        await APIClient.shared.snapshot.identity?.memberID
+        await client.snapshot.identity?.memberID
     }
 
     func createInquiry(category: String, content: String) async throws -> InquiryResponse {
-        try await APIClient.shared.send(
+        try await client.send(
             Endpoints.createInquiry(body: InquiryRequest(category: category, content: content))
         )
     }
 
     func inquiryDetail(id: Int64) async throws -> InquiryResponse {
-        try await APIClient.shared.send(Endpoints.inquiry(id: id))
+        try await client.send(Endpoints.inquiry(id: id))
     }
 
     func addInquiryPhotos(id: Int64, photos: [Data]) async throws -> InquiryResponse {
         let endpoint = try Endpoints.addInquiryPhotos(id: id, photos: photos)
-        return try await APIClient.shared.send(endpoint)
+        return try await client.send(endpoint)
     }
 
     func myInquiries() async throws -> [InquiryResponse] {
-        try await APIClient.shared.fetchAllPages(id: \.id) { page, size in
+        try await client.fetchAllPages(id: \.id) { page, size in
             Endpoints.myInquiries(page: page, size: size)
         }
     }
@@ -63,10 +70,16 @@ struct LiveSupportService: CommonSupportServiceProtocol {
     private static let noticeTag = "공지"
     static let maxInquiryPhotos = 3
 
+    private let client: APIClient
     private let inquiryTransport: any InquiryTransportProtocol
 
-    init(inquiryTransport: any InquiryTransportProtocol = LiveInquiryTransport()) {
-        self.inquiryTransport = inquiryTransport
+    init(client: APIClient = .shared, inquiryTransport: (any InquiryTransportProtocol)? = nil) {
+        self.client = client
+        self.inquiryTransport = inquiryTransport ?? LiveInquiryTransport(client: client)
+    }
+
+    func currentMemberId() async -> Int64? {
+        await inquiryTransport.currentMemberId()
     }
 
     func reportReasons(for kind: String) -> [CommonReportReason] {
@@ -87,11 +100,11 @@ struct LiveSupportService: CommonSupportServiceProtocol {
             detail: trimmedDetail.isEmpty ? nil : trimmedDetail
         )
         let endpoint = try Endpoints.report(request: request, photos: [])
-        _ = try await APIClient.shared.send(endpoint)
+        _ = try await client.send(endpoint)
     }
 
     func myReports() async throws -> [CommonMyReport] {
-        let rows = try await APIClient.shared.fetchAllPages(id: \.id) { page, size in
+        let rows = try await client.fetchAllPages(id: \.id) { page, size in
             Endpoints.myReports(status: nil, page: page, size: size)
         }
         return rows.map(CommonReportCatalog.mapMyReport)
@@ -106,7 +119,7 @@ struct LiveSupportService: CommonSupportServiceProtocol {
     }
 
     func notices() async throws -> [CommonNotice] {
-        let posts = try await APIClient.shared.fetchAllPages(id: \.id) { page, size in
+        let posts = try await client.fetchAllPages(id: \.id) { page, size in
             Endpoints.posts(category: "NOTICE", page: page, size: size)
         }
         return posts.map { dto in
@@ -123,7 +136,7 @@ struct LiveSupportService: CommonSupportServiceProtocol {
     func notice(id: String) async throws -> CommonNotice? {
         guard let postId = Int64(id), postId > 0 else { return nil }
         do {
-            let post = try await APIClient.shared.send(Endpoints.post(id: postId))
+            let post = try await client.send(Endpoints.post(id: postId))
             guard post.category == "NOTICE" else { return nil }
             let paragraphs = post.content
                 .split(separator: "\n", omittingEmptySubsequences: false)
@@ -142,7 +155,7 @@ struct LiveSupportService: CommonSupportServiceProtocol {
     }
 
     func faqs() async throws -> [CommonFaq] {
-        let dtos = try await APIClient.shared.send(Endpoints.faqs())
+        let dtos = try await client.send(Endpoints.faqs())
         return dtos.compactMap { dto in
             guard let question = dto.question?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !question.isEmpty else {
@@ -234,9 +247,15 @@ protocol PhotoRecordServiceProtocol: Sendable {
 }
 
 struct LivePhotoRecordService: PhotoRecordServiceProtocol {
+    private let client: APIClient
+
+    init(client: APIClient = .shared) {
+        self.client = client
+    }
+
     func list(applicationId: String) async throws -> [RecordedPhoto] {
         guard let appId = Int64(applicationId), appId > 0 else { return [] }
-        let dtos = try await APIClient.shared.send(Endpoints.activityPhotos(id: appId))
+        let dtos = try await client.send(Endpoints.activityPhotos(id: appId))
         return dtos.compactMap { dto in
             guard let phase = ActivityPhotoPhase(rawValue: dto.phase),
                   let url = CommonFormatters.resolveImageURL(dto.url) else {
@@ -257,13 +276,13 @@ struct LivePhotoRecordService: PhotoRecordServiceProtocol {
             throw SupportServiceError.invalidTarget
         }
         let endpoint = try Endpoints.uploadActivityPhotos(id: appId, phase: phase.rawValue, photos: photos)
-        _ = try await APIClient.shared.send(endpoint)
+        _ = try await client.send(endpoint)
     }
 
     func delete(applicationId: String, photoId: Int64) async throws {
         guard let appId = Int64(applicationId), appId > 0 else {
             throw SupportServiceError.invalidTarget
         }
-        _ = try await APIClient.shared.send(Endpoints.deleteActivityPhoto(id: appId, photoId: photoId))
+        _ = try await client.send(Endpoints.deleteActivityPhoto(id: appId, photoId: photoId))
     }
 }

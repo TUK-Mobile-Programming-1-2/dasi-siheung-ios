@@ -15,20 +15,26 @@ protocol BlockListBackendProtocol: Sendable {
 }
 
 struct APIClientBlockListBackend: BlockListBackendProtocol {
+    private let client: APIClient
+
+    init(client: APIClient = .shared) {
+        self.client = client
+    }
+
     func fetchBlocksPage(page: Int, size: Int) async throws -> Page<BlockedMemberDTO> {
-        try await APIClient.shared.send(Endpoints.blocks(page: page, size: size))
+        try await client.send(Endpoints.blocks(page: page, size: size))
     }
 
     func block(memberId: Int64) async throws {
-        _ = try await APIClient.shared.send(Endpoints.block(memberId: memberId))
+        _ = try await client.send(Endpoints.block(memberId: memberId))
     }
 
     func unblock(memberId: Int64) async throws {
-        _ = try await APIClient.shared.send(Endpoints.unblock(memberId: memberId))
+        _ = try await client.send(Endpoints.unblock(memberId: memberId))
     }
 
     func currentScopeKey() async -> Int64? {
-        await APIClient.shared.snapshot.identity?.memberID
+        await client.snapshot.identity?.memberID
     }
 }
 
