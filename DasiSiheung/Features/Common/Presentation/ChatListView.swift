@@ -247,18 +247,18 @@ struct ChatListView: View {
         guard let router = exploreRouter, let owner = router.session, owner.identity?.role == .creator else { return }
         if explore == nil {
             let chatPath = $path
-            let explorePath = Binding<[CreatorRoute]> {
+            let explorePath: ExploreState.RouteStack = (get: {
                 chatPath.wrappedValue.compactMap { route in
                     if case .explore(let exploreRoute) = route { return exploreRoute }
                     return nil
                 }
-            } set: { routes in
+            }, set: { routes in
                 let chatRoutes = chatPath.wrappedValue.prefix { route in
                     if case .explore = route { return false }
                     return true
                 }
                 chatPath.wrappedValue = Array(chatRoutes) + routes.map(Route.explore)
-            }
+            })
             explore = ExploreState(api: ExploreAPI(owner: owner), router: router, navigationPath: explorePath)
         }
         explore?.push(route)

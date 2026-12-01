@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import SwiftUI
 
 enum ExploreSort: String, CaseIterable {
     case latest = "LATEST"
@@ -107,7 +106,9 @@ struct ExploreAPI: Sendable {
 final class ExploreState {
     let api: ExploreAPI
     let router: AppState
-    @ObservationIgnored private let navigationPath: Binding<[CreatorRoute]>?
+    /// A navigation stack owned elsewhere (the chat tab); nil means the home stack on `router`.
+    typealias RouteStack = (get: () -> [CreatorRoute], set: ([CreatorRoute]) -> Void)
+    @ObservationIgnored private let navigationPath: RouteStack?
     var filter = ExploreFilter()
     var dates = RentalPeriod.weekend()
     var people = 1
@@ -117,16 +118,16 @@ final class ExploreState {
     var toastID = UUID()
     private(set) var favorites: Set<Int64> = []
     private(set) var favoriteBusy: Set<Int64> = []
-    init(api: ExploreAPI, router: AppState, navigationPath: Binding<[CreatorRoute]>? = nil) {
+    init(api: ExploreAPI, router: AppState, navigationPath: RouteStack? = nil) {
         self.api = api
         self.router = router
         self.navigationPath = navigationPath
     }
 
     private var path: [CreatorRoute] {
-        get { navigationPath?.wrappedValue ?? router.homePath }
+        get { navigationPath?.get() ?? router.homePath }
         set {
-            if let navigationPath { navigationPath.wrappedValue = newValue }
+            if let navigationPath { navigationPath.set(newValue) }
             else { router.homePath = newValue }
         }
     }
