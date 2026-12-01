@@ -12,7 +12,6 @@ struct SettingsView: View {
     private let onBack: () -> Void
     private let onProfile: () -> Void
     private let onAccountInfo: () -> Void
-    private let onDnd: () -> Void
     private let onAppPermissions: () -> Void
     private let onBlocked: () -> Void
     private let onMyReports: () -> Void
@@ -40,7 +39,6 @@ struct SettingsView: View {
         onBack: @escaping () -> Void,
         onProfile: @escaping () -> Void,
         onAccountInfo: @escaping () -> Void,
-        onDnd: @escaping () -> Void = {},
         onAppPermissions: @escaping () -> Void,
         onBlocked: @escaping () -> Void,
         onMyReports: @escaping () -> Void,
@@ -58,7 +56,6 @@ struct SettingsView: View {
         self.onBack = onBack
         self.onProfile = onProfile
         self.onAccountInfo = onAccountInfo
-        self.onDnd = onDnd
         self.onAppPermissions = onAppPermissions
         self.onBlocked = onBlocked
         self.onMyReports = onMyReports
@@ -78,15 +75,7 @@ struct SettingsView: View {
         let supportEmail = LegalConfig.supportEmail
         let themeOptions = ThemeMode.allCases
         let selectedThemeIndex = themeOptions.firstIndex(of: viewModel.themeMode) ?? 0
-        let settings = viewModel.settings
-        let pushBinding = notificationBinding(get: \.push) { copy, v in copy.push = v }
-        let chatBinding = notificationBinding(get: { $0.push && $0.chat }) { copy, v in copy.chat = v }
-        let activityBinding = notificationBinding(get: { $0.push && $0.activity }) { copy, v in copy.activity = v }
-        let favoriteBinding = notificationBinding(get: { $0.push && $0.favoriteSpace }) { copy, v in copy.favoriteSpace = v }
         let marketingBinding = notificationBinding(get: \.marketing) { copy, v in copy.marketing = v }
-        let dndSubtitle = settings.dndEnabled
-            ? "\(formatDndHour(settings.dndStartHour)) ~ \(formatDndHour(settings.dndEndHour))"
-            : "사용 안 함"
 
         DsSubScreen(title: "설정", onBack: onBack, toast: toast) {
             Spacer().frame(height: 16)
@@ -111,28 +100,12 @@ struct SettingsView: View {
                 }
             }
 
-            settingsGroup("알림") {
-                DsListRow("푸시 알림", subtitle: "끄면 아래 알림이 모두 꺼져요") {
-                    DsSwitch(isOn: pushBinding, enabled: true)
-                }
-                DsListRow("채팅 알림", subtitle: "1:1 대화 새 메시지") {
-                    DsSwitch(isOn: chatBinding, enabled: settings.push)
-                }
-                DsListRow("활동 알림", subtitle: "신청·검수 결과·후기 요청") {
-                    DsSwitch(isOn: activityBinding, enabled: settings.push)
-                }
-                DsListRow("관심 공간 알림", subtitle: "찜한 공간의 일정·가격 변경") {
-                    DsSwitch(isOn: favoriteBinding, enabled: settings.push)
-                }
-                DsListRow("마케팅 정보 수신", subtitle: "이벤트·혜택 소식 (선택)") {
+            // iOS는 푸시를 받지 않아서 푸시 종류별 알림과 방해금지는 보여 주지 않는다.
+            // 마케팅은 알림 종류가 아니라 서버에 기록되는 수신 동의라서 그대로 두고 언제든 철회할 수 있게 한다.
+            settingsGroup("정보 수신") {
+                DsListRow("마케팅 정보 수신", subtitle: "이벤트·혜택 소식 (선택)", divider: false) {
                     DsSwitch(isOn: marketingBinding, enabled: true)
                 }
-                DsListRow(
-                    "방해금지 시간",
-                    subtitle: dndSubtitle,
-                    divider: false,
-                    onClick: onDnd
-                )
             }
 
             settingsGroup("앱 설정") {
@@ -258,10 +231,6 @@ struct SettingsView: View {
         )
     }
 
-    private func formatDndHour(_ hour: Int) -> String {
-        String(format: "%02d:00", hour)
-    }
-
     @ViewBuilder
     private func settingsGroup<Content: View>(
         _ title: String,
@@ -339,137 +308,5 @@ struct SettingsView: View {
         case nil:
             EmptyView()
         }
-    }
-}
-
-// MARK: - DndView
-
-struct DndView: View {
-    private enum HourTarget: String, Identifiable {
-        case start
-        case end
-
-        var id: String { rawValue }
-        var title: String { self == .start ? "시작 시간" : "종료 시간" }
-    }
-
-    private let onBack: () -> Void
-    @State private var viewModel: SettingsViewModel
-    @State private var picking: HourTarget?
-    @State private var selectedHour: Int = 22
-    @State private var toast = DsToastState()
-
-    init(
-        profile: CommonMyProfile,
-        service: any AccountServiceProtocol = AppServices.account,
-        onBack: @escaping () -> Void
-    ) {
-        self.onBack = onBack
-        _viewModel = State(initialValue: SettingsViewModel(profile: profile, service: service))
-    }
-
-    var body: some View {
-        let settings = viewModel.settings
-        let enabledBinding = Binding<Bool>(
-            get: { settings.dndEnabled },
-            set: { newValue in
-                Task {
-                    await viewModel.updateNotification { current in
-                        var copy = current
-                        copy.dndEnabled = newValue
-                        return copy
-                    }
-                }
-            }
-        )
-
-        DsSubScreen(title: "방해금지 시간", onBack: onBack, toast: toast) {
-            Spacer().frame(height: 8)
-            DsListRow("방해금지 사용", subtitle: "켜 두면 아래 시간엔 알림이 울리지 않아요") {
-                DsSwitch(isOn: enabledBinding, enabled: true)
-            }
-            if settings.dndEnabled {
-                DsListRow(
-                    "시작 시간",
-                    value: formatHour(settings.dndStartHour),
-                    onClick: {
-                        selectedHour = settings.dndStartHour
-                        picking = .start
-                    }
-                )
-                DsListRow(
-                    "종료 시간",
-                    value: formatHour(settings.dndEndHour),
-                    divider: false,
-                    onClick: {
-                        selectedHour = settings.dndEndHour
-                        picking = .end
-                    }
-                )
-            } else {
-                DsListRow("시작 시간", value: formatHour(settings.dndStartHour)) {
-                    EmptyView()
-                }
-                DsListRow("종료 시간", value: formatHour(settings.dndEndHour), divider: false) {
-                    EmptyView()
-                }
-            }
-            Spacer().frame(height: 24)
-            DsInfoBox(cornerRadius: DsRadius.card) {
-                Text("방해금지 시간에 온 채팅·활동 알림은 조용히 쌓였다가 종료 시간에 한 번에 보여 드려요.")
-                    .dsTypography(DsType.caption)
-                    .foregroundStyle(DsColor.textSub)
-            }
-        }
-        .toolbar(.hidden, for: .tabBar)
-        .sheet(item: $picking) { target in
-            DsBottomSheet(title: target.title, detents: [.height(420)]) {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(0..<24, id: \.self) { hour in
-                                DsSheetOption(formatHour(hour), selected: selectedHour == hour) {
-                                    selectedHour = hour
-                                }
-                                .id(hour)
-                            }
-                        }
-                    }
-                    .frame(maxHeight: 280)
-                    .onAppear {
-                        proxy.scrollTo(max(0, selectedHour - 2), anchor: .top)
-                    }
-                }
-                Spacer().frame(height: 16)
-                DsButton("확인") {
-                    let chosenHour = selectedHour
-                    picking = nil
-                    Task {
-                        await viewModel.updateNotification { current in
-                            var copy = current
-                            if target == .start {
-                                copy.dndStartHour = chosenHour
-                            } else {
-                                copy.dndEndHour = chosenHour
-                            }
-                            return copy
-                        }
-                    }
-                }
-            }
-        }
-        .onChange(of: viewModel.message) { _, msg in
-            if let msg {
-                toast.show(msg, tone: .error)
-                viewModel.consumeMessage()
-            }
-        }
-        .task {
-            await viewModel.refreshNotificationSettings()
-        }
-    }
-
-    private func formatHour(_ hour: Int) -> String {
-        String(format: "%02d:00", hour)
     }
 }
