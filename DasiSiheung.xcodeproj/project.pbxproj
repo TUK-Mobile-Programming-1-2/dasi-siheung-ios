@@ -14,11 +14,19 @@
 			remoteGlobalIDString = AA0006010000000000000001;
 			remoteInfo = DasiSiheung;
 		};
+		AA0003030000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0009010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA0006010000000000000001;
+			remoteInfo = DasiSiheung;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		AA0002000000000000000001 /* DasiSiheung.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DasiSiheung.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0002000000000000000002 /* DasiSiheungTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DasiSiheungTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0002000000000000000003 /* DasiSiheungUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DasiSiheungUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0002120000000000000001 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -35,6 +43,7 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		AA0005010000000000000001 /* DasiSiheung */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (AB0000000000000000000001 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = DasiSiheung; sourceTree = "<group>"; };
 		AA0005020000000000000001 /* DasiSiheungTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = DasiSiheungTests; sourceTree = "<group>"; };
+		AA0005040000000000000001 /* DasiSiheungUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = DasiSiheungUITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -52,6 +61,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0004030000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -61,6 +77,7 @@
 				AA0002120000000000000001 /* README.md */,
 				AA0005010000000000000001 /* DasiSiheung */,
 				AA0005020000000000000001 /* DasiSiheungTests */,
+				AA0005040000000000000001 /* DasiSiheungUITests */,
 				AA0005030000000000000001 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -70,6 +87,7 @@
 			children = (
 				AA0002000000000000000001 /* DasiSiheung.app */,
 				AA0002000000000000000002 /* DasiSiheungTests.xctest */,
+				AA0002000000000000000003 /* DasiSiheungUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -117,6 +135,26 @@
 			productReference = AA0002000000000000000002 /* DasiSiheungTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		AA0006030000000000000001 /* DasiSiheungUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0008030000000000000001 /* Build configuration list for PBXNativeTarget "DasiSiheungUITests" */;
+			buildPhases = (
+				AA0007040000000000000001 /* Sources */,
+				AA0004030000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AA0003040000000000000001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AA0005040000000000000001 /* DasiSiheungUITests */,
+			);
+			name = DasiSiheungUITests;
+			productName = DasiSiheungUITests;
+			productReference = AA0002000000000000000003 /* DasiSiheungUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -131,6 +169,10 @@
 						CreatedOnToolsVersion = 16.0;
 					};
 					AA0006020000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = AA0006010000000000000001;
+					};
+					AA0006030000000000000001 = {
 						CreatedOnToolsVersion = 16.0;
 						TestTargetID = AA0006010000000000000001;
 					};
@@ -152,6 +194,7 @@
 			targets = (
 				AA0006010000000000000001 /* DasiSiheung */,
 				AA0006020000000000000001 /* DasiSiheungTests */,
+				AA0006030000000000000001 /* DasiSiheungUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -181,6 +224,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0007040000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -188,6 +238,11 @@
 			isa = PBXTargetDependency;
 			target = AA0006010000000000000001 /* DasiSiheung */;
 			targetProxy = AA0003010000000000000001 /* PBXContainerItemProxy */;
+		};
+		AA0003040000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA0006010000000000000001 /* DasiSiheung */;
+			targetProxy = AA0003030000000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -415,6 +470,40 @@
 			};
 			name = Release;
 		};
+		AA000A070000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dasisiheung.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = DasiSiheung;
+			};
+			name = Debug;
+		};
+		AA000A080000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dasisiheung.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = DasiSiheung;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -441,6 +530,15 @@
 			buildConfigurations = (
 				AA000A050000000000000001 /* Debug */,
 				AA000A060000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA0008030000000000000001 /* Build configuration list for PBXNativeTarget "DasiSiheungUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA000A070000000000000001 /* Debug */,
+				AA000A080000000000000001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

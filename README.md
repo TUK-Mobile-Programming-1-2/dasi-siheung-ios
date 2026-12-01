@@ -58,6 +58,14 @@ CLI 검증:
 xcodebuild -project DasiSiheung.xcodeproj -scheme DasiSiheung -destination 'generic/platform=iOS Simulator' build
 ```
 
+UI 스모크 테스트(실서버, 조회 전용):
+
+```sh
+xcodebuild test -project DasiSiheung.xcodeproj -scheme DasiSiheungUITests -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+```
+
+DEBUG 데모 계정으로 로그인해 탭 이동과 서버 데이터 표시를 접근성 트리로 확인합니다. 데이터를 쓰지 않으며, 기본 스킴의 단위 테스트와는 분리되어 있습니다.
+
 ## 관련 저장소
 
 - [dasi-siheung-android](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android)
