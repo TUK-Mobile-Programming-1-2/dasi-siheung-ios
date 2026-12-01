@@ -45,7 +45,7 @@ struct ExplorePage {
 }
 
 struct ExploreAPI: Sendable {
-    var client = APIClient.shared
+    let client: APIClient
     let owner: SessionSnapshot
     func send<T>(_ endpoint: Endpoint<T>) async throws -> T {
         try await client.send(endpoint, expected: owner)

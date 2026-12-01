@@ -239,7 +239,7 @@ final class ExploreTests: XCTestCase {
         let owner = SessionSnapshot(generation: 1, identity: SessionIdentity(memberID: 7, role: .creator), end: nil)
         let router = AppState(startImmediately: false)
         router.apply(owner)
-        let state = ExploreState(api: .init(owner: owner), router: router)
+        let state = ExploreState(api: .init(client: .shared, owner: owner), router: router)
         for i in 0..<12 { state.search("검색 \(i)") }
         state.search(" 검색 7 ")
         XCTAssertEqual(state.recent.count, 10)
@@ -264,7 +264,7 @@ final class ExploreTests: XCTestCase {
         let owner = SessionSnapshot(generation: 1, identity: SessionIdentity(memberID: 7, role: .creator), end: nil)
         let router = AppState(startImmediately: false)
         router.apply(owner)
-        let state = ExploreState(api: .init(owner: owner), router: router)
+        let state = ExploreState(api: .init(client: .shared, owner: owner), router: router)
 
         XCTAssertNil(state.filter.period)
         XCTAssertNil(state.filter.people)

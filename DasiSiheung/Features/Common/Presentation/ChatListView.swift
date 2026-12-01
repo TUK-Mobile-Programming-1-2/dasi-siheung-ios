@@ -259,7 +259,7 @@ struct ChatListView: View {
                 }
                 chatPath.wrappedValue = Array(chatRoutes) + routes.map(Route.explore)
             })
-            explore = ExploreState(api: ExploreAPI(owner: owner), router: router, navigationPath: explorePath)
+            explore = ExploreState(api: ExploreAPI(client: AppServices.apiClient, owner: owner), router: router, navigationPath: explorePath)
         }
         explore?.push(route)
     }
