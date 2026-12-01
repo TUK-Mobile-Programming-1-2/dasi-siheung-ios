@@ -6,6 +6,8 @@
     <false/>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>현재 위치 주변의 공간을 지도에서 찾을 때 사용해요.</string>
+    <key>SUPPORT_EMAIL</key>
+    <string>feca1804@gmail.com</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
