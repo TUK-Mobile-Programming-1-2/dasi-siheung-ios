@@ -12,24 +12,30 @@ protocol AccountServiceProtocol: Sendable {
 }
 
 struct LiveAccountService: AccountServiceProtocol {
+    private let client: APIClient
+
+    init(client: APIClient = .shared) {
+        self.client = client
+    }
+
     func fetchMe(roleFallback: AccountRole?) async throws -> CommonMyProfile {
-        let dto = try await APIClient.shared.send(Endpoints.me())
+        let dto = try await client.send(Endpoints.me())
         return Self.mapProfile(dto, roleFallback: roleFallback)
     }
 
     func uploadProfileImage(_ data: Data, roleFallback: AccountRole?) async throws -> CommonMyProfile {
         let endpoint = try Endpoints.uploadProfileImage(image: data)
-        let dto = try await APIClient.shared.send(endpoint)
+        let dto = try await client.send(endpoint)
         return Self.mapProfile(dto, roleFallback: roleFallback)
     }
 
     func deleteProfileImage(roleFallback: AccountRole?) async throws -> CommonMyProfile {
-        let dto = try await APIClient.shared.send(Endpoints.deleteProfileImage())
+        let dto = try await client.send(Endpoints.deleteProfileImage())
         return Self.mapProfile(dto, roleFallback: roleFallback)
     }
 
     func fetchNotificationSettings() async throws -> CommonNotificationSettings {
-        let body = try await APIClient.shared.send(Endpoints.notificationSettings())
+        let body = try await client.send(Endpoints.notificationSettings())
         return Self.mapNotificationSettings(body)
     }
 
@@ -44,13 +50,13 @@ struct LiveAccountService: AccountServiceProtocol {
             dndStartHour: settings.dndStartHour,
             dndEndHour: settings.dndEndHour
         )
-        let saved = try await APIClient.shared.send(Endpoints.updateNotificationSettings(body: body))
+        let saved = try await client.send(Endpoints.updateNotificationSettings(body: body))
         return Self.mapNotificationSettings(saved)
     }
 
     func changePassword(current: String, new: String) async throws {
         do {
-            _ = try await APIClient.shared.send(
+            _ = try await client.send(
                 Endpoints.changePassword(body: ChangePasswordRequest(currentPassword: current, newPassword: new))
             )
         } catch let error as APIError {
@@ -60,7 +66,7 @@ struct LiveAccountService: AccountServiceProtocol {
 
     func withdraw(password: String) async -> WithdrawResult {
         do {
-            try await APIClient.shared.withdraw(password: password)
+            try await client.withdraw(password: password)
             return .accepted
         } catch {
             return Self.mapWithdrawError(error)
@@ -68,7 +74,7 @@ struct LiveAccountService: AccountServiceProtocol {
     }
 
     func logout() async throws {
-        _ = try await APIClient.shared.logout()
+        _ = try await client.logout()
     }
 
     static func mapProfile(_ dto: MyProfileDTO, roleFallback: AccountRole?) -> CommonMyProfile {

@@ -75,6 +75,7 @@ final class CommonFeatureTests: XCTestCase {
         var noticesHandler: () async throws -> [CommonNotice] = { [] }
         var noticeHandler: (String) async throws -> CommonNotice? = { _ in nil }
         var faqsHandler: () async throws -> [CommonFaq] = { [] }
+        var currentMemberIdHandler: () async -> Int64? = { nil }
         var createInquiryHandler: (String, String, Int) async throws -> InquiryReceipt = { _, _, _ in
             InquiryReceipt(id: 1, ownerId: 1)
         }
@@ -92,6 +93,7 @@ final class CommonFeatureTests: XCTestCase {
         func notices() async throws -> [CommonNotice] { try await noticesHandler() }
         func notice(id: String) async throws -> CommonNotice? { try await noticeHandler(id) }
         func faqs() async throws -> [CommonFaq] { try await faqsHandler() }
+        func currentMemberId() async -> Int64? { await currentMemberIdHandler() }
         func createInquiry(type: String, content: String, photoCount: Int) async throws -> InquiryReceipt {
             try await createInquiryHandler(type, content, photoCount)
         }
@@ -777,6 +779,25 @@ final class CommonFeatureTests: XCTestCase {
         XCTAssertEqual(sentCount, 1)
         XCTAssertNil(restored.pending)
         XCTAssertNil(InquiryViewModel(service: support, ownerId: 1, defaults: defaults).pending)
+    }
+
+    func testInquirySyncOwnerReadsMemberIdFromInjectedService() async {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let support = StubSupportService()
+        support.createInquiryHandler = { _, _, _ in InquiryReceipt(id: 30, ownerId: 42) }
+        support.uploadInquiryPhotosHandler = { _, _ in throw StubError.network }
+        let owner = InquiryViewModel(service: support, ownerId: 42, defaults: defaults)
+        await owner.send(type: "계정", content: "내용", photosData: [Data([1])], onSent: {}, onFailed: { _ in })
+        XCTAssertEqual(owner.pending?.receipt.id, 30)
+
+        support.currentMemberIdHandler = { 42 }
+        let restored = InquiryViewModel(service: support, defaults: defaults)
+        XCTAssertNil(restored.pending)
+        await restored.syncOwnerFromSession()
+        XCTAssertEqual(restored.pending?.receipt.id, 30)
     }
 
     func testInquiryUploadReconciliationAvoidsDuplicateUploadAndDetectsPartialMismatch() async throws {

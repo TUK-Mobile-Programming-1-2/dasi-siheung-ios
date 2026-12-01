@@ -668,7 +668,7 @@ final class InquiryViewModel {
     }
 
     func syncOwnerFromSession() async {
-        let sessionMemberId = await APIClient.shared.snapshot.identity?.memberID
+        let sessionMemberId = await service.currentMemberId()
         updateOwnerId(sessionMemberId)
     }
 
