@@ -5,7 +5,6 @@ struct MyPageView: View {
         case settings
         case accountInfo(withdraw: Bool)
         case profile
-        case dnd
         case notices
         case noticeDetail(String)
         case faq
@@ -263,7 +262,6 @@ struct MyPageView: View {
                 onBack: { popRoute() },
                 onProfile: { path.append(.profile) },
                 onAccountInfo: { path.append(.accountInfo(withdraw: false)) },
-                onDnd: { path.append(.dnd) },
                 onAppPermissions: { path.append(.permissions) },
                 onBlocked: { path.append(.blockedUsers) },
                 onMyReports: { path.append(.myReports) },
@@ -275,12 +273,6 @@ struct MyPageView: View {
                 onWithdraw: { path.append(.accountInfo(withdraw: true)) },
                 onLoggedOut: onLoggedOut,
                 onSwitchRole: onSwitchRole
-            )
-        case .dnd:
-            DndView(
-                profile: viewModel.profile,
-                service: accountService,
-                onBack: { popRoute() }
             )
         case .accountInfo(let withdraw):
             AccountInfoView(
