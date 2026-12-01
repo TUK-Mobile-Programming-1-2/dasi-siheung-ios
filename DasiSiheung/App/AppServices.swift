@@ -1,8 +1,14 @@
 import Foundation
 
-/// Composition root: the only place Presentation gets concrete Infrastructure from.
-/// Views and ViewModels depend on the service protocols; tests inject their own.
-/// Each access returns a new instance, so read once when a view and its ViewModel must share one.
+/// Composition root for the service protocols that Presentation and Application depend on.
+/// Views and ViewModels take the protocols as default arguments from here; tests inject their own.
+///
+/// Each service property returns a new instance per access, so read it once when a view and its
+/// ViewModel must share one. `apiClient` is the exception: it is the shared singleton, not an
+/// isolated client.
+///
+/// Not everything goes through here yet: `ThemeModeStore.shared`, `UserDefaultsRoleStore` and
+/// `UnreadBadgeStore` are still created where they are used.
 enum AppServices {
     static var apiClient: APIClient { .shared }
 
