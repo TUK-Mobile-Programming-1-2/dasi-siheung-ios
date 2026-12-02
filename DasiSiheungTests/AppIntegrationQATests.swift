@@ -212,7 +212,8 @@ final class AppIntegrationQATests: XCTestCase {
             email: "new@test.com",
             password: "Password1!",
             name: "홍길동",
-            phone: "010-1234-5678"
+            phone: "010-1234-5678",
+            phoneVerificationToken: "verified-token"
         )
         XCTAssertEqual(ok, .success(role: .provider))
         let roleSent = await capturedRole.value
@@ -226,9 +227,69 @@ final class AppIntegrationQATests: XCTestCase {
             email: "dup@test.com",
             password: "Password1!",
             name: "홍길동",
-            phone: "010-1234-5678"
+            phone: "010-1234-5678",
+            phoneVerificationToken: "verified-token"
         )
         XCTAssertEqual(dup, .failed(.duplicateEmail))
+    }
+
+    func testLiveAuthServicePhoneOtpPathsBodiesAndErrors() async throws {
+        struct Sent: Equatable, Sendable {
+            let method: String
+            let path: String
+            let body: [String: String]
+        }
+        let captured = CaptureBox<[Sent]>()
+        let client = makeClient { request, bodyData in
+            let path = request.url?.path ?? ""
+            let body = bodyData.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] } ?? [:]
+            let previous = await captured.value ?? []
+            await captured.set(previous + [Sent(method: request.httpMethod ?? "", path: path, body: body)])
+            if path.hasSuffix("/auth/phone/otp/verify") {
+                return QAReply(json: #"{"success":true,"data":{"phoneVerificationToken":"tok-1","expiresIn":600}}"#)
+            }
+            if path.hasSuffix("/auth/signup") {
+                return QAReply(json: #"{"success":true,"data":{"id":1,"email":"a@test.com","name":"홍길동","role":"USER"}}"#)
+            }
+            return QAReply(json: #"{"success":true,"data":{"phone":"01012345678","expiresIn":180}}"#)
+        }
+        let service = LiveAuthService(client: client)
+
+        let sent = try await service.sendPhoneCode(phone: "01012345678")
+        XCTAssertEqual(sent, .success())
+        let verified = try await service.verifyPhoneCode(phone: "01012345678", code: "123456")
+        XCTAssertEqual(verified, .verified(token: "tok-1"))
+        _ = try await service.signup(
+            role: .creator,
+            email: "a@test.com",
+            password: "Password1!",
+            name: "홍길동",
+            phone: "01012345678",
+            phoneVerificationToken: "tok-1"
+        )
+
+        let requests = await captured.value ?? []
+        XCTAssertEqual(requests.count, 3)
+        XCTAssertEqual(requests.first, Sent(method: "POST", path: "/api/v1/auth/phone/otp", body: ["phone": "01012345678"]))
+        XCTAssertEqual(
+            requests.dropFirst().first,
+            Sent(method: "POST", path: "/api/v1/auth/phone/otp/verify", body: ["phone": "01012345678", "code": "123456"])
+        )
+        XCTAssertEqual(requests.last?.path, "/api/v1/auth/signup")
+        XCTAssertEqual(requests.last?.body["phoneVerificationToken"], "tok-1")
+        XCTAssertEqual(requests.last?.body["phone"], "01012345678")
+
+        for (code, expected) in [
+            ("INVALID_OTP_CODE", AuthResult.failed(.invalidOtp)),
+            ("INVALID_PHONE_VERIFICATION", .failed(.phoneNotVerified)),
+            ("PHONE_VERIFICATION_MISMATCH", .failed(.phoneNotVerified)),
+        ] {
+            let failing = makeClient { _, _ in
+                QAReply(status: 400, json: #"{"success":false,"error":{"code":"\#(code)","message":"x"}}"#)
+            }
+            let result = try await LiveAuthService(client: failing).verifyPhoneCode(phone: "01012345678", code: "000000")
+            XCTAssertEqual(result, expected, code)
+        }
     }
 
     // MARK: - UserDefaultsRoleStore

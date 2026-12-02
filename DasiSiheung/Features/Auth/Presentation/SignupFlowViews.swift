@@ -409,11 +409,13 @@ private struct AccountStepView: View {
                     error: (!model.phoneDigits.isEmpty && AuthValidation.normalizePhone(model.phoneDigits) == nil)
                         ? "휴대폰 번호 형식을 확인해 주세요"
                         : nil,
-                    enabled: !model.isSubmitting,
+                    enabled: !model.isSubmitting && !model.isPhoneBusy,
                     keyboardType: .phonePad,
                     textContentType: .telephoneNumber,
                     submitLabel: .done
                 )
+
+                PhoneVerificationSection(model: model)
             }
 
             if let message = model.message {
@@ -444,6 +446,49 @@ private struct AccountStepView: View {
         let removeIndex = min(digitsBeforeDiff - 1, mutableDigits.count - 1)
         mutableDigits.remove(at: removeIndex)
         return String(mutableDigits)
+    }
+}
+
+/// Signup SMS check under the phone field. DsButton keeps a 52pt minimum height.
+private struct PhoneVerificationSection: View {
+    let model: SignupModel
+
+    var body: some View {
+        if model.phoneVerified {
+            PasswordRuleHint(text: "휴대폰 인증이 완료됐어요", ok: true)
+        } else {
+            DsButton(
+                model.codeSent ? "인증번호 다시 받기" : "인증번호 받기",
+                style: .secondary,
+                enabled: AuthValidation.normalizePhone(model.phoneDigits) != nil
+                    && !model.isPhoneBusy
+                    && !model.isSubmitting
+            ) {
+                Task { await model.sendCode() }
+            }
+
+            if model.codeSent {
+                DsTextField(
+                    "인증번호 6자리",
+                    text: Binding(
+                        get: { model.code },
+                        set: { model.onCode($0) }
+                    ),
+                    enabled: !model.isPhoneBusy && !model.isSubmitting,
+                    keyboardType: .numberPad,
+                    textContentType: .oneTimeCode,
+                    submitLabel: .done
+                )
+
+                DsButton(
+                    "인증 확인",
+                    style: .secondary,
+                    enabled: AuthValidation.isOtp(model.code) && !model.isPhoneBusy && !model.isSubmitting
+                ) {
+                    Task { await model.verifyCode() }
+                }
+            }
+        }
     }
 }
 

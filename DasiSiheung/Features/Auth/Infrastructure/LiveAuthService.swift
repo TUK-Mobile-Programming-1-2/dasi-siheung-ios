@@ -20,12 +20,36 @@ struct LiveAuthService: AuthServicing {
         }
     }
 
+    func sendPhoneCode(phone: String) async throws -> AuthResult {
+        do {
+            _ = try await client.send(Endpoints.sendPhoneOtp(body: PhoneOtpRequest(phone: phone)))
+            return .success()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return Self.mapError(error)
+        }
+    }
+
+    func verifyPhoneCode(phone: String, code: String) async throws -> AuthResult {
+        do {
+            let body = PhoneOtpVerifyRequest(phone: phone, code: code)
+            let verification = try await client.send(Endpoints.verifyPhoneOtp(body: body))
+            return .verified(token: verification.phoneVerificationToken)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return Self.mapError(error)
+        }
+    }
+
     func signup(
         role: AccountRole,
         email: String,
         password: String,
         name: String,
-        phone: String
+        phone: String,
+        phoneVerificationToken: String
     ) async throws -> AuthResult {
         do {
             let body = SignupRequest(
@@ -33,6 +57,7 @@ struct LiveAuthService: AuthServicing {
                 password: password,
                 name: name,
                 phone: phone,
+                phoneVerificationToken: phoneVerificationToken,
                 role: role.signupRole
             )
             _ = try await client.send(Endpoints.signup(body: body))
@@ -57,6 +82,10 @@ struct LiveAuthService: AuthServicing {
             return .failed(.suspended)
         case "UNSUPPORTED_ACCOUNT":
             return .failed(.unsupportedAccount)
+        case "INVALID_OTP_CODE":
+            return .failed(.invalidOtp)
+        case "INVALID_PHONE_VERIFICATION", "PHONE_VERIFICATION_MISMATCH":
+            return .failed(.phoneNotVerified)
         case "INVALID_INPUT":
             let detail = apiError.body?.fieldErrors?.first?.reason ?? apiError.body?.message
             return .failed(.invalidInput, detail: detail)

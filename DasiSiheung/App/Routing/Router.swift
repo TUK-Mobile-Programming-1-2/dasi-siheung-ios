@@ -141,9 +141,16 @@ final class AppState {
         root = .auth(.signupAccount(role))
     }
 
-    func signup(email: String, password: String, name: String, phone: String) async throws {
+    func signup(email: String, password: String, name: String, phone: String, phoneVerificationToken: String) async throws {
         guard case .auth(.signupAccount(let role)) = root else { return }
-        let body = SignupRequest(email: email, password: password, name: name, phone: phone, role: role.signupRole)
+        let body = SignupRequest(
+            email: email,
+            password: password,
+            name: name,
+            phone: phone,
+            phoneVerificationToken: phoneVerificationToken,
+            role: role.signupRole
+        )
         _ = try await api.send(Endpoints.signup(body: body))
         if root == .auth(.signupAccount(role)) { root = .auth(.signupComplete) }
     }

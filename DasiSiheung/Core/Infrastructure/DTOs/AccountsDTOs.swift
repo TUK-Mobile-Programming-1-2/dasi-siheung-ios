@@ -89,7 +89,31 @@ struct SignupRequest: Codable, Sendable {
     var password: String
     var name: String
     var phone: String
+    var phoneVerificationToken: String
     var role: SignupRole
+}
+
+struct PhoneOtpRequest: Codable, Sendable {
+    var phone: String
+}
+
+struct PhoneOtpVerifyRequest: Codable, Sendable {
+    var phone: String
+    var code: String
+}
+
+/// Signup phone check result: the token is valid for the verified number only and is never persisted.
+struct PhoneVerificationDTO: Codable, Sendable {
+    var phoneVerificationToken: String
+    var expiresIn: Int64 = 0
+}
+
+extension PhoneVerificationDTO {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        phoneVerificationToken = try values.decode(String.self, forKey: .phoneVerificationToken)
+        expiresIn = try values.decodeIfPresent(Int64.self, forKey: .expiresIn) ?? 0
+    }
 }
 
 struct TokenDTO: Codable, Sendable {

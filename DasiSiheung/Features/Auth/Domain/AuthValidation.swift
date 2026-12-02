@@ -35,6 +35,11 @@ enum AuthValidation {
         return input.replacingOccurrences(of: "-", with: "")
     }
 
+    /// Signup SMS code: exactly six ASCII digits.
+    static func isOtp(_ code: String) -> Bool {
+        code.count == 6 && code.allSatisfy { $0 >= "0" && $0 <= "9" }
+    }
+
     static func digitsOnlyPhone(_ input: String) -> String {
         String(input.filter { $0 >= "0" && $0 <= "9" }.prefix(11))
     }

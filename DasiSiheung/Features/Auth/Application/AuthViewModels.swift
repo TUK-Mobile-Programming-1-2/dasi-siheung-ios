@@ -149,6 +149,9 @@ final class EmailLoginModel {
             case .failed, .unavailable:
                 isSubmitting = false
                 message = result.userMessage
+            case .verified:
+                isSubmitting = false
+                message = AuthMessages.genericError
             }
         } catch is CancellationError {
             isSubmitting = false
@@ -207,6 +210,11 @@ final class SignupModel {
     private(set) var email: String = ""
     private(set) var name: String = ""
     private(set) var phoneDigits: String = ""
+    // Signup SMS check: the code box shows once a code was sent; the token is for `verifiedPhone` only.
+    private(set) var codeSent: Bool = false
+    private(set) var code: String = ""
+    private(set) var isPhoneBusy: Bool = false
+    private(set) var verifiedPhone: String?
     private(set) var password: String = ""
     private(set) var confirmPassword: String = ""
     private(set) var isSubmitting: Bool = false
@@ -214,6 +222,8 @@ final class SignupModel {
     let isDemo: Bool
 
     @ObservationIgnored private let authService: any AuthServicing
+    // Memory only: never persisted or logged.
+    @ObservationIgnored private var phoneToken: String?
 
     var termsOk: Bool {
         SignupTerm.allCases.filter(\.isRequired).allSatisfy { agreed.contains($0) }
@@ -231,10 +241,15 @@ final class SignupModel {
         !confirmPassword.isEmpty && confirmPassword == password
     }
 
+    var phoneVerified: Bool {
+        phoneToken != nil && verifiedPhone != nil && verifiedPhone == AuthValidation.normalizePhone(phoneDigits)
+    }
+
     var canSubmit: Bool {
         AuthValidation.isEmail(email)
             && AuthValidation.isName(name)
             && AuthValidation.normalizePhone(phoneDigits) != nil
+            && phoneVerified
             && passwordCheck.ok
             && confirmMatches
     }
@@ -257,10 +272,82 @@ final class SignupModel {
         message = nil
     }
 
+    // A new number drops the old code and verification: the server binds the token to one number.
     func onPhone(_ value: String) {
-        guard !isSubmitting else { return }
-        phoneDigits = AuthValidation.digitsOnlyPhone(value)
+        guard !isSubmitting, !isPhoneBusy else { return }
+        let digits = AuthValidation.digitsOnlyPhone(value)
+        guard digits != phoneDigits else { return }
+        phoneDigits = digits
+        clearPhoneVerification()
         message = nil
+    }
+
+    func onCode(_ value: String) {
+        guard !isSubmitting, !isPhoneBusy else { return }
+        code = String(value.filter { $0 >= "0" && $0 <= "9" }.prefix(6))
+        message = nil
+    }
+
+    func sendCode() async {
+        guard !isPhoneBusy, !isSubmitting else { return }
+        guard let phone = AuthValidation.normalizePhone(phoneDigits) else { return }
+
+        isPhoneBusy = true
+        message = nil
+
+        do {
+            let result = try await authService.sendPhoneCode(phone: phone)
+            isPhoneBusy = false
+            switch result {
+            case .success:
+                clearPhoneVerification()
+                codeSent = true
+            case .failed, .unavailable:
+                message = result.userMessage
+            case .verified:
+                message = AuthMessages.genericError
+            }
+        } catch is CancellationError {
+            isPhoneBusy = false
+        } catch {
+            isPhoneBusy = false
+            message = AuthMessages.genericError
+        }
+    }
+
+    func verifyCode() async {
+        guard codeSent, AuthValidation.isOtp(code), !isPhoneBusy, !isSubmitting else { return }
+        guard let phone = AuthValidation.normalizePhone(phoneDigits) else { return }
+
+        isPhoneBusy = true
+        message = nil
+
+        do {
+            let result = try await authService.verifyPhoneCode(phone: phone, code: code)
+            isPhoneBusy = false
+            switch result {
+            case .verified(let token):
+                verifiedPhone = phone
+                phoneToken = token
+                code = ""
+            case .failed, .unavailable:
+                message = result.userMessage
+            case .success:
+                message = AuthMessages.genericError
+            }
+        } catch is CancellationError {
+            isPhoneBusy = false
+        } catch {
+            isPhoneBusy = false
+            message = AuthMessages.genericError
+        }
+    }
+
+    private func clearPhoneVerification() {
+        codeSent = false
+        code = ""
+        verifiedPhone = nil
+        phoneToken = nil
     }
 
     func onPassword(_ value: String) {
@@ -325,7 +412,7 @@ final class SignupModel {
 
     func submit(role: AccountRole) async {
         guard step == .account, !isSubmitting, termsOk, canSubmit else { return }
-        guard let phone = AuthValidation.normalizePhone(phoneDigits) else { return }
+        guard let phone = AuthValidation.normalizePhone(phoneDigits), let token = phoneToken else { return }
 
         isSubmitting = true
         message = nil
@@ -336,7 +423,8 @@ final class SignupModel {
                 email: email,
                 password: password,
                 name: name,
-                phone: phone
+                phone: phone,
+                phoneVerificationToken: token
             )
             switch result {
             case .success, .unavailable:
@@ -344,9 +432,16 @@ final class SignupModel {
                 isSubmitting = false
                 password = ""
                 confirmPassword = ""
-            case .failed:
+            case .failed(let failure, _):
                 isSubmitting = false
                 message = result.userMessage
+                // Expired or mismatched token: the number must be verified again.
+                if failure == .phoneNotVerified {
+                    clearPhoneVerification()
+                }
+            case .verified:
+                isSubmitting = false
+                message = AuthMessages.genericError
             }
         } catch is CancellationError {
             isSubmitting = false
@@ -364,6 +459,8 @@ final class SignupModel {
         email = ""
         name = ""
         phoneDigits = ""
+        clearPhoneVerification()
+        isPhoneBusy = false
         password = ""
         confirmPassword = ""
         isSubmitting = false
