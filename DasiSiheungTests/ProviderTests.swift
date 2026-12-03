@@ -117,38 +117,77 @@ final class ProviderTests: XCTestCase {
         XCTAssertEqual(restored.proof?.id, file.id)
     }
 
-    func testApprovalBlockingAndInclusiveOverlap() {
-        let dates = (1...6).map { ExploreDate.format(ExploreDate.adding($0, to: ExploreDate.today)) }
-        var target = ApplicationDTO(id: 1, startDate: dates[2], endDate: dates[4])
+    func testApprovalBlockingAndInclusiveOverlap() throws {
+        let fixedToday = try XCTUnwrap(ExploreDate.parse("2026-11-20"))
+        let expiredToday = try XCTUnwrap(ExploreDate.parse("2026-12-04"))
+        var target = ApplicationDTO(id: 1, startDate: "2026-12-03", endDate: "2026-12-05")
         target.space = ApplicationSpaceDTO(id: 9)
         let booking = ApplicationSummaryDTO(id: 2, status: "APPROVED", spaceId: 9, applicantName: "신청인",
-                                            startDate: dates[0], endDate: dates[2])
-        let pending = ApplicationSummaryDTO(id: 3, spaceId: 9, startDate: dates[0], endDate: dates[5])
+                                            startDate: "2026-12-01", endDate: "2026-12-03")
+        let pending = ApplicationSummaryDTO(id: 3, spaceId: 9, startDate: "2026-12-01", endDate: "2026-12-06")
         XCTAssertEqual(ProviderRules.overlap(target, booking), "부분 겹침")
         XCTAssertEqual(ProviderRules.overlap(target, pending), "전체 겹침")
-        XCTAssertNil(ProviderRules.approvalError(target, requests: [pending], blocked: false))
-        XCTAssertNotNil(ProviderRules.approvalError(target, requests: [booking], blocked: false))
-        XCTAssertNotNil(ProviderRules.approvalError(target, requests: [], blocked: true))
+        XCTAssertNil(ProviderRules.approvalError(target, requests: [pending], blocked: false, today: fixedToday))
+        XCTAssertEqual(ProviderRules.approvalError(target, requests: [], blocked: false, today: expiredToday), "이미 처리된 신청이에요")
+        XCTAssertNotNil(ProviderRules.approvalError(target, requests: [booking], blocked: false, today: fixedToday))
+        XCTAssertNotNil(ProviderRules.approvalError(target, requests: [], blocked: true, today: fixedToday))
         target.negotiationStatus = "UNKNOWN_CODE"
-        XCTAssertNotNil(ProviderRules.approvalError(target, requests: [], blocked: false))
+        XCTAssertNotNil(ProviderRules.approvalError(target, requests: [], blocked: false, today: fixedToday))
     }
 
-    func testCounterOfferLimitAndServerTurn() {
+    func testCounterOfferLimitAndServerTurn() throws {
         XCTAssertNil(ProviderRules.offerError("30000", ceiling: 30000))
         XCTAssertNotNil(ProviderRules.offerError("30001", ceiling: 30000))
         XCTAssertNotNil(ProviderRules.offerError("0", ceiling: 30000))
         XCTAssertNotNil(ProviderRules.offerError("1.5", ceiling: 30000))
-        let tomorrow = ExploreDate.format(ExploreDate.adding(1, to: ExploreDate.today))
-        var request = ApplicationDTO(id: 1, startDate: tomorrow, endDate: tomorrow)
+        let fixedToday = try XCTUnwrap(ExploreDate.parse("2026-11-20"))
+        let expiredToday = try XCTUnwrap(ExploreDate.parse("2026-12-02"))
+        var request = ApplicationDTO(id: 1, startDate: "2026-12-01", endDate: "2026-12-01")
         request.listTotalPrice = 30000
         request.negotiationStatus = "WAITING_PROVIDER"
         request.respondingSide = "PROVIDER"
         request.pendingOfferAmount = 20000
-        XCTAssertTrue(request.providerAnswersOffer)
-        XCTAssertTrue(request.providerCanOffer)
+        XCTAssertTrue(request.providerAnswersOffer(today: fixedToday))
+        XCTAssertTrue(request.providerCanOffer(today: fixedToday))
+        XCTAssertFalse(request.providerAnswersOffer(today: expiredToday))
+        XCTAssertFalse(request.providerCanOffer(today: expiredToday))
         request.negotiationStatus = "WAITING_APPLICANT"
-        XCTAssertFalse(request.providerAnswersOffer)
-        XCTAssertFalse(request.providerCanOffer)
+        XCTAssertFalse(request.providerAnswersOffer(today: fixedToday))
+        XCTAssertFalse(request.providerCanOffer(today: fixedToday))
+    }
+
+    func testAccountStateCleanerExpiresDraftDeterministicallyWithInjectedNow() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let savedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let draft = AccountStateCleaner.StoredDraft(savedAt: savedAt, payload: Data("keep".utf8))
+        let encoded = try JSONEncoder().encode(draft)
+        let key = "draft_7_10"
+        defaults.set(encoded, forKey: key)
+
+        let justBeforeExpiry = AccountStateCleaner(
+            defaults: defaults,
+            now: { savedAt.addingTimeInterval(30 * 86400 - 1) }
+        )
+        justBeforeExpiry.transition(
+            from: nil,
+            to: SessionIdentity(memberID: 7, role: .creator),
+            reason: nil
+        )
+        XCTAssertNotNil(defaults.data(forKey: key))
+
+        let atExpiry = AccountStateCleaner(
+            defaults: defaults,
+            now: { savedAt.addingTimeInterval(30 * 86400) }
+        )
+        atExpiry.transition(
+            from: nil,
+            to: SessionIdentity(memberID: 7, role: .creator),
+            reason: nil
+        )
+        XCTAssertNil(defaults.data(forKey: key))
     }
 }
 
@@ -175,7 +214,10 @@ final class ProviderNetworkTests: XCTestCase {
     }
 
     @MainActor
-    private func provider(_ handler: @escaping StubHTTP.Handler) async throws -> ProviderModel {
+    private func provider(
+        today: @escaping () -> Date = { ExploreDate.today },
+        _ handler: @escaping StubHTTP.Handler
+    ) async throws -> ProviderModel {
         StubHTTP.register(host: host) { [calls] request in
             if request.url?.lastPathComponent == "login" { return .token("provider", role: "PROVIDER") }
             await calls.record(request)
@@ -187,7 +229,8 @@ final class ProviderNetworkTests: XCTestCase {
                                store: store, cleaner: AccountStateCleaner(defaults: UserDefaults(suiteName: suite)!))
         let owner = try await client.login(email: "provider@example.test", password: "test")
         return ProviderModel(api: ExploreAPI(client: client, owner: owner), memberID: 7,
-                             draftFile: ProviderDraftFile(url: folder.appending(path: "draft.json")))
+                             draftFile: ProviderDraftFile(url: folder.appending(path: "draft.json")),
+                             today: today)
     }
 
     private static let space = Reply(json: """
@@ -298,13 +341,12 @@ final class ProviderNetworkTests: XCTestCase {
 
     @MainActor
     func testDecisionWithoutUsableResponseReadsAgainWithoutRetryingWrite() async throws {
-        let start = ExploreDate.format(ExploreDate.adding(1, to: ExploreDate.today))
-        let end = ExploreDate.format(ExploreDate.adding(3, to: ExploreDate.today))
+        let fixedToday = try XCTUnwrap(ExploreDate.parse("2026-11-20"))
         let target = Reply(json: """
-            {"success":true,"data":{"id":11,"status":"PENDING","startDate":"\(start)","endDate":"\(end)",
+            {"success":true,"data":{"id":11,"status":"PENDING","startDate":"2026-12-01","endDate":"2026-12-03",
             "space":{"id":42,"title":"공간"},"applicant":{"id":12,"name":"신청인"}}}
             """)
-        let workspace = try await provider { request in
+        let workspace = try await provider(today: { fixedToday }) { request in
             let path = request.url?.path
             if path?.hasSuffix("/approve") == true { return Reply(status: 503, json: "{}") }
             if path == "/api/v1/applications/11" { return target }
@@ -319,6 +361,25 @@ final class ProviderNetworkTests: XCTestCase {
         XCTAssertEqual(log.filter { $0 == "GET /api/v1/applications/11" }.count, 2)
         XCTAssertEqual(model.actionError, "처리 결과를 확인하지 못했어요. 목록을 확인해 주세요")
         XCTAssertEqual(model.request?.status, "PENDING")
+    }
+
+    @MainActor
+    func testReviewModelTreatsExpiredPendingRequestAsClosedUsingInjectedClock() async throws {
+        let fixedAfterStart = try XCTUnwrap(ExploreDate.parse("2026-12-05"))
+        let target = Reply(json: """
+            {"success":true,"data":{"id":11,"status":"PENDING","startDate":"2026-12-01","endDate":"2026-12-03",
+            "space":{"id":42,"title":"공간"},"applicant":{"id":12,"name":"신청인"}}}
+            """)
+        let workspace = try await provider(today: { fixedAfterStart }) { request in
+            if request.url?.path == "/api/v1/applications/11" { return target }
+            return Self.emptyPage
+        }
+        let model = ProviderRequestReviewModel(workspace: workspace, id: 11)
+        await model.load()
+        XCTAssertFalse(model.checksReady)
+        await model.decide(Endpoints.approveApplication(id: 11), message: "신청을 승인했어요")
+        let log = await calls.paths
+        XCTAssertTrue(log.filter { $0 == "POST /api/v1/provider/applications/11/approve" }.isEmpty)
     }
 
     @MainActor

@@ -38,11 +38,18 @@ final class ProviderModel {
     var toast: String?
     var toastID = UUID()
     var editingSpace: ProviderSpaceResponse?
+    @ObservationIgnored let today: () -> Date
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
-    init(api: ExploreAPI, memberID: Int64, draftFile: ProviderDraftFile? = nil) {
+    init(
+        api: ExploreAPI,
+        memberID: Int64,
+        draftFile: ProviderDraftFile? = nil,
+        today: @escaping () -> Date = { ExploreDate.today }
+    ) {
         self.api = api
         file = draftFile ?? ProviderDraftFile(memberID: memberID)
+        self.today = today
     }
 
     deinit { loadTask?.cancel() }
@@ -80,6 +87,7 @@ final class ProviderModel {
         revision += 1
         let ticket = revision
         let api = api
+        let currentDay = today()
         let task = Task {
             async let spacesResult = api.all(id: \ProviderSpaceSummaryResponse.id) { Endpoints.providerSpaces(page: $0, size: $1) }
             async let requestsResult = api.all(id: \ApplicationSummaryDTO.id) { Endpoints.providerApplications(page: $0, size: $1) }
@@ -90,7 +98,7 @@ final class ProviderModel {
                 guard revision == ticket else { return }
                 spaces = newSpaces
                 requests = newRequests
-                heads = heads.filter { id, _ in newRequests.contains { $0.id == id && $0.providerStatus == .pending } }
+                heads = heads.filter { id, _ in newRequests.contains { $0.id == id && $0.providerStatus(today: currentDay) == .pending } }
                 listVersion += 1
                 loaded = true
                 listError = nil
@@ -108,7 +116,8 @@ final class ProviderModel {
 
     func loadHeads() async {
         let ticket = revision
-        let pending = requests.filter { $0.providerStatus == .pending && heads[$0.id] == nil }
+        let currentDay = today()
+        let pending = requests.filter { $0.providerStatus(today: currentDay) == .pending && heads[$0.id] == nil }
         for start in stride(from: 0, to: pending.count, by: 4) {
             guard !Task.isCancelled, ticket == revision else { return }
             let batch = Array(pending.dropFirst(start).prefix(4).map(\.id))

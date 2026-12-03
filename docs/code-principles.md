@@ -62,6 +62,9 @@ struct ApplicationID: Hashable, Codable, Sendable { let rawValue: Int64 }
 ### 이름
 Swift API Design Guidelines를 따릅니다. 축약하지 않고, 쓰는 쪽에서 문장처럼 읽히게 짓습니다.
 
+### 시간 · 날짜
+비즈니스 로직(`Domain/`·`Application/`·`Infrastructure/`)은 `Date()` / `ExploreDate.today`를 직접 호출하지 않고 `today: () -> Date` 또는 `now: Date` 기본값 인자로 주입받습니다. 테스트는 고정 날짜를 주입해 실행 시점과 무관하게 항상 같은 결과가 나오게 합니다.
+
 ## 4. 하지 않을 것
 
 - **VIPER·완전한 클린 아키텍처**(유스케이스, Presenter, Router를 모두 둔 구조): SwiftUI와 맞지 않고 코드량만 늘어납니다.
@@ -94,6 +97,7 @@ Android와 다르게 동작해야 하면(푸시 제외, MapKit 사용 등) READM
 - [ ] `Application/`에 `import SwiftUI`가 없다
 - [ ] 화면이 `Live*Service`나 `APIClient`를 직접 만들지 않는다
 - [ ] 새 규칙·검증 로직에 단위 테스트가 있다
+- [ ] 비즈니스 로직에서 Date() / ExploreDate.today를 직접 호출하지 않고 주입받으며, 날짜 의존 테스트는 고정 날짜를 넘긴다
 - [ ] `xcodebuild test -scheme DasiSiheung` 통과
 - [ ] 화면 흐름을 바꿨다면 `DasiSiheungUITests` 스킴의 UI 스모크 테스트 통과
 - [ ] Android와 동작이 달라졌다면 README에 적었다
