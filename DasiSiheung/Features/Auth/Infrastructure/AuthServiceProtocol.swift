@@ -6,6 +6,8 @@ enum AuthFailure: Equatable, Sendable {
     case suspended
     case invalidInput
     case unsupportedAccount
+    case invalidOtp
+    case phoneNotVerified
     case network
     case unknown
 }
@@ -24,12 +26,14 @@ enum AuthMessages {
 
 enum AuthResult: Equatable, Sendable {
     case success(role: AccountRole? = nil)
+    /// Signup phone check passed: `token` goes into the signup request for the same number.
+    case verified(token: String)
     case failed(AuthFailure, detail: String? = nil)
     case unavailable
 
     var userMessage: String? {
         switch self {
-        case .success:
+        case .success, .verified:
             return nil
         case .unavailable:
             return AuthMessages.unavailable
@@ -45,6 +49,10 @@ enum AuthResult: Equatable, Sendable {
                 return detail ?? "입력한 내용을 확인해 주세요"
             case .unsupportedAccount:
                 return "이 앱에서 사용할 수 없는 계정이에요"
+            case .invalidOtp:
+                return "인증번호가 일치하지 않아요"
+            case .phoneNotVerified:
+                return "휴대폰 인증이 만료됐거나 번호가 달라요. 인증번호를 다시 받아 주세요"
             case .network:
                 return "네트워크 연결을 확인하고 다시 시도해 주세요"
             case .unknown:
@@ -57,7 +65,7 @@ enum AuthResult: Equatable, Sendable {
 #if DEBUG
 final class MockAuthService: AuthServicing, @unchecked Sendable {
     typealias LoginHandler = @Sendable (String, String) async throws -> AuthResult
-    typealias SignupHandler = @Sendable (AccountRole, String, String, String, String) async throws -> AuthResult
+    typealias SignupHandler = @Sendable (AccountRole, String, String, String, String, String) async throws -> AuthResult
 
     let isDemo: Bool
     private let loginHandler: LoginHandler
@@ -66,7 +74,7 @@ final class MockAuthService: AuthServicing, @unchecked Sendable {
     init(
         isDemo: Bool = true,
         loginHandler: @escaping LoginHandler = { _, _ in .unavailable },
-        signupHandler: @escaping SignupHandler = { _, _, _, _, _ in .unavailable }
+        signupHandler: @escaping SignupHandler = { _, _, _, _, _, _ in .unavailable }
     ) {
         self.isDemo = isDemo
         self.loginHandler = loginHandler
@@ -77,14 +85,24 @@ final class MockAuthService: AuthServicing, @unchecked Sendable {
         try await loginHandler(email, password)
     }
 
+    // The labelled preview accepts the backend's fixed demo code so the signup form can be walked through.
+    func sendPhoneCode(phone: String) async throws -> AuthResult {
+        .success()
+    }
+
+    func verifyPhoneCode(phone: String, code: String) async throws -> AuthResult {
+        code == "123456" ? .verified(token: "demo") : .failed(.invalidOtp)
+    }
+
     func signup(
         role: AccountRole,
         email: String,
         password: String,
         name: String,
-        phone: String
+        phone: String,
+        phoneVerificationToken: String
     ) async throws -> AuthResult {
-        try await signupHandler(role, email, password, name, phone)
+        try await signupHandler(role, email, password, name, phone, phoneVerificationToken)
     }
 }
 #endif

@@ -53,6 +53,12 @@ final class AuthTests: XCTestCase {
         var lastLoginPassword: String?
         var lastSignupRole: AccountRole?
         var lastSignupFields: [String]?
+        var lastSignupToken: String?
+        var sendCodeCalls: [String] = []
+        var verifyCalls: [(phone: String, code: String)] = []
+        var sendResult: AuthResult = .success()
+        var verifyResult: AuthResult = .verified(token: "token-1")
+        var phoneGate: AsyncGate?
 
         init(isDemo: Bool = false, nextResult: AuthResult = .unavailable) {
             self.isDemo = isDemo
@@ -73,16 +79,31 @@ final class AuthTests: XCTestCase {
             return nextResult
         }
 
+        func sendPhoneCode(phone: String) async throws -> AuthResult {
+            sendCodeCalls.append(phone)
+            if let phoneGate {
+                await phoneGate.awaitGate()
+            }
+            return sendResult
+        }
+
+        func verifyPhoneCode(phone: String, code: String) async throws -> AuthResult {
+            verifyCalls.append((phone, code))
+            return verifyResult
+        }
+
         func signup(
             role: AccountRole,
             email: String,
             password: String,
             name: String,
-            phone: String
+            phone: String,
+            phoneVerificationToken: String
         ) async throws -> AuthResult {
             signupCalls += 1
             lastSignupRole = role
             lastSignupFields = [email, password, name, phone]
+            lastSignupToken = phoneVerificationToken
             if let gate {
                 await gate.awaitGate()
             }
@@ -383,13 +404,16 @@ final class AuthTests: XCTestCase {
 
     // MARK: - SignupModel
 
-    private func makeAccountReadySignupModel(authService: any AuthServicing) -> SignupModel {
+    private func makeAccountReadySignupModel(authService: any AuthServicing) async -> SignupModel {
         let model = SignupModel(authService: authService)
         model.toggleAll()
         model.next()
         model.onEmail(" creator-with-long-email@example.com ")
         model.onName("이름")
         model.onPhone("011-123-4567")
+        await model.sendCode()
+        model.onCode("123456")
+        await model.verifyCode()
         model.onPassword("hello123")
         model.onConfirmPassword("hello123")
         return model
@@ -422,6 +446,7 @@ final class AuthTests: XCTestCase {
     func testSignupInvalidFieldsAndMissingTermsCannotSubmit() async {
         let auth = StubAuthService()
         let mutators: [(SignupModel) -> Void] = [
+            { $0.onPhone("01012345678") },
             { $0.onEmail("bad") },
             { $0.onName(" ") },
             { $0.onPhone("01212345678") },
@@ -430,13 +455,13 @@ final class AuthTests: XCTestCase {
         ]
 
         for mutate in mutators {
-            let candidate = makeAccountReadySignupModel(authService: auth)
+            let candidate = await makeAccountReadySignupModel(authService: auth)
             mutate(candidate)
             XCTAssertFalse(candidate.canSubmit)
             await candidate.submit(role: .creator)
         }
 
-        let unagreed = makeAccountReadySignupModel(authService: auth)
+        let unagreed = await makeAccountReadySignupModel(authService: auth)
         unagreed.toggle(.privacy)
         XCTAssertFalse(unagreed.termsOk)
         await unagreed.submit(role: .creator)
@@ -448,7 +473,7 @@ final class AuthTests: XCTestCase {
         let gate = AsyncGate()
         let auth = StubAuthService()
         auth.gate = gate
-        let model = makeAccountReadySignupModel(authService: auth)
+        let model = await makeAccountReadySignupModel(authService: auth)
 
         let inFlight = Task { await model.submit(role: .provider) }
         await gate.waitUntilEntered()
@@ -471,15 +496,128 @@ final class AuthTests: XCTestCase {
             auth.lastSignupFields,
             ["creator-with-long-email@example.com", "hello123", "이름", "0111234567"]
         )
+        XCTAssertEqual(auth.lastSignupToken, "token-1")
         XCTAssertEqual(model.step, .done)
         XCTAssertEqual(model.password, "")
         XCTAssertEqual(model.confirmPassword, "")
     }
 
+    // MARK: - Signup phone verification
+
+    func testSignupSendAndVerifyCodeEnablesSubmit() async {
+        let auth = StubAuthService()
+        let model = SignupModel(authService: auth)
+        model.onPhone("010-1234-5678")
+        XCTAssertFalse(model.codeSent)
+
+        await model.sendCode()
+        XCTAssertEqual(auth.sendCodeCalls, ["01012345678"])
+        XCTAssertTrue(model.codeSent)
+        XCTAssertFalse(model.phoneVerified)
+
+        model.onCode("12a34-56789")
+        XCTAssertEqual(model.code, "123456")
+        await model.verifyCode()
+        XCTAssertEqual(auth.verifyCalls.map(\.phone), ["01012345678"])
+        XCTAssertEqual(auth.verifyCalls.map(\.code), ["123456"])
+        XCTAssertTrue(model.phoneVerified)
+        XCTAssertEqual(model.code, "")
+        XCTAssertEqual(model.verifiedPhone, "01012345678")
+        XCTAssertFalse(model.isPhoneBusy)
+        XCTAssertNil(model.message)
+    }
+
+    func testSignupVerifyRequiresSentSixDigitCode() async {
+        let auth = StubAuthService()
+        let model = SignupModel(authService: auth)
+        model.onPhone("01012345678")
+        model.onCode("123456")
+        await model.verifyCode()
+        XCTAssertTrue(auth.verifyCalls.isEmpty)
+
+        await model.sendCode()
+        model.onCode("12345")
+        await model.verifyCode()
+        XCTAssertTrue(auth.verifyCalls.isEmpty)
+    }
+
+    func testSignupWrongCodeShowsMessageAndStaysUnverified() async {
+        let auth = StubAuthService()
+        auth.verifyResult = .failed(.invalidOtp)
+        let model = SignupModel(authService: auth)
+        model.onPhone("01012345678")
+        await model.sendCode()
+        model.onCode("000000")
+        await model.verifyCode()
+
+        XCTAssertEqual(model.message, "인증번호가 일치하지 않아요")
+        XCTAssertFalse(model.phoneVerified)
+        XCTAssertTrue(model.codeSent)
+        XCTAssertEqual(model.code, "000000")
+        XCTAssertFalse(model.isPhoneBusy)
+    }
+
+    func testSignupEditingPhoneDropsCodeAndVerification() async {
+        let model = await makeAccountReadySignupModel(authService: StubAuthService())
+        XCTAssertTrue(model.phoneVerified)
+        XCTAssertTrue(model.canSubmit)
+
+        model.onPhone("011-123-456")
+        XCTAssertFalse(model.phoneVerified)
+        XCTAssertFalse(model.codeSent)
+        XCTAssertEqual(model.code, "")
+        XCTAssertNil(model.verifiedPhone)
+
+        // Typing the old number back does not restore the dropped token.
+        model.onPhone("0111234567")
+        XCTAssertFalse(model.phoneVerified)
+        XCTAssertFalse(model.canSubmit)
+    }
+
+    func testSignupPhoneAndCodeAreFrozenWhileRequestInFlight() async {
+        let gate = AsyncGate()
+        let auth = StubAuthService()
+        auth.phoneGate = gate
+        let model = SignupModel(authService: auth)
+        model.onPhone("01012345678")
+
+        let inFlight = Task { await model.sendCode() }
+        await gate.waitUntilEntered()
+        XCTAssertTrue(model.isPhoneBusy)
+        model.onPhone("01099998888")
+        model.onCode("123456")
+        await model.sendCode()
+        XCTAssertEqual(model.phoneDigits, "01012345678")
+        XCTAssertEqual(model.code, "")
+
+        await gate.open()
+        await inFlight.value
+        XCTAssertEqual(auth.sendCodeCalls.count, 1)
+        XCTAssertFalse(model.isPhoneBusy)
+        XCTAssertTrue(model.codeSent)
+    }
+
+    func testSignupExpiredOrMismatchedTokenRequiresNewCode() async {
+        let auth = StubAuthService(nextResult: .failed(.phoneNotVerified))
+        let model = await makeAccountReadySignupModel(authService: auth)
+
+        await model.submit(role: .creator)
+        XCTAssertEqual(auth.signupCalls, 1)
+        XCTAssertEqual(model.step, .account)
+        XCTAssertEqual(model.message, "휴대폰 인증이 만료됐거나 번호가 달라요. 인증번호를 다시 받아 주세요")
+        XCTAssertFalse(model.phoneVerified)
+        XCTAssertFalse(model.codeSent)
+        XCTAssertFalse(model.canSubmit)
+        XCTAssertEqual(model.phoneDigits, "0111234567")
+
+        await model.submit(role: .creator)
+        XCTAssertEqual(auth.signupCalls, 1)
+    }
+
     func testSignupNetworkFailureAndCancellationAllowRetry() async {
         let auth = StubAuthService()
         auth.nextError = TestError.network
-        let model = makeAccountReadySignupModel(authService: auth)
+        let model = await makeAccountReadySignupModel(authService: auth)
 
         await model.submit(role: .creator)
         XCTAssertEqual(model.step, .account)
@@ -497,7 +635,7 @@ final class AuthTests: XCTestCase {
     }
 
     func testSignupSuccessAndDuplicateEmailFailureBehavior() async {
-        let successModel = makeAccountReadySignupModel(
+        let successModel = await makeAccountReadySignupModel(
             authService: StubAuthService(isDemo: false, nextResult: .success())
         )
         await successModel.submit(role: .creator)
@@ -506,7 +644,7 @@ final class AuthTests: XCTestCase {
         XCTAssertEqual(successModel.confirmPassword, "")
         XCTAssertFalse(successModel.isDemo)
 
-        let duplicateModel = makeAccountReadySignupModel(
+        let duplicateModel = await makeAccountReadySignupModel(
             authService: StubAuthService(nextResult: .failed(.duplicateEmail))
         )
         await duplicateModel.submit(role: .creator)
@@ -516,8 +654,8 @@ final class AuthTests: XCTestCase {
         XCTAssertFalse(duplicateModel.isSubmitting)
     }
 
-    func testSignupBackToTermsClearsPasswordsAndPreservesAccountFields() {
-        let model = makeAccountReadySignupModel(authService: StubAuthService())
+    func testSignupBackToTermsClearsPasswordsAndPreservesAccountFields() async {
+        let model = await makeAccountReadySignupModel(authService: StubAuthService())
         XCTAssertTrue(model.back())
         XCTAssertEqual(model.step, .terms)
         XCTAssertEqual(model.password, "")
@@ -537,7 +675,7 @@ final class AuthTests: XCTestCase {
         let auth = StubAuthService()
         auth.gate = gate
 
-        let accountModel = makeAccountReadySignupModel(authService: StubAuthService())
+        let accountModel = await makeAccountReadySignupModel(authService: StubAuthService())
         XCTAssertEqual(accountModel.requestBack(active: false), .ignore)
         XCTAssertEqual(accountModel.step, .account)
         XCTAssertEqual(accountModel.password, "hello123")
@@ -551,7 +689,7 @@ final class AuthTests: XCTestCase {
         XCTAssertEqual(accountModel.requestBack(active: true), .confirmExit)
         XCTAssertEqual(accountModel.step, .terms)
 
-        let inFlightModel = makeAccountReadySignupModel(authService: auth)
+        let inFlightModel = await makeAccountReadySignupModel(authService: auth)
         let inFlight = Task { await inFlightModel.submit(role: .creator) }
         await gate.waitUntilEntered()
 
