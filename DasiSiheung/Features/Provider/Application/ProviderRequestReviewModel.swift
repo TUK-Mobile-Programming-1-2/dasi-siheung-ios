@@ -31,7 +31,7 @@ final class ProviderRequestReviewModel {
             guard ticket == generation else { return }
             request = target
             requestIsCurrent = true
-            guard target.providerStatus == .pending else { return }
+            guard target.providerStatus(today: workspace.today()) == .pending else { return }
             guard let spaceID = target.space?.id, let applicant = target.applicant?.id else {
                 error = "공간 또는 신청자 정보를 확인할 수 없어요"
                 return
@@ -53,7 +53,7 @@ final class ProviderRequestReviewModel {
     }
 
     func decide(_ endpoint: Endpoint<ApplicationDTO>, message: String) async {
-        guard !workspace.submitting, requestIsCurrent, request?.providerStatus == .pending else { return }
+        guard !workspace.submitting, requestIsCurrent, request?.providerStatus(today: workspace.today()) == .pending else { return }
         requestIsCurrent = false
         generation += 1
         workspace.invalidate()

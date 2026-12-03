@@ -113,8 +113,13 @@ enum ProviderRules {
         return otherFirst <= first && last <= otherLast ? "전체 겹침" : "부분 겹침"
     }
 
-    static func approvalError(_ target: ApplicationDTO, requests: [ApplicationSummaryDTO], blocked: Bool) -> String? {
-        if target.providerStatus != .pending { return "이미 처리된 신청이에요" }
+    static func approvalError(
+        _ target: ApplicationDTO,
+        requests: [ApplicationSummaryDTO],
+        blocked: Bool,
+        today: Date = ExploreDate.today
+    ) -> String? {
+        if target.providerStatus(today: today) != .pending { return "이미 처리된 신청이에요" }
         if blocked { return "차단한 신청자의 신청은 승인할 수 없어요" }
         if !["NONE", "AGREED", "OFFER_REJECTED"].contains(target.negotiationStatus) {
             return "가격 협의가 끝나야 승인할 수 있어요"
@@ -170,7 +175,11 @@ enum ProviderRules {
 
 extension ApplicationSummaryDTO {
     var providerStatus: ProviderRequestStatus? {
-        ProviderRequestStatus.displayed(status, startDate: startDate)
+        providerStatus(today: ExploreDate.today)
+    }
+
+    func providerStatus(today: Date = ExploreDate.today) -> ProviderRequestStatus? {
+        ProviderRequestStatus.displayed(status, startDate: startDate, today: today)
     }
 
     var confirmedPeriod: ClosedRange<Date>? {
@@ -183,18 +192,30 @@ extension ApplicationSummaryDTO {
 
 extension ApplicationDTO {
     var providerStatus: ProviderRequestStatus? {
-        ProviderRequestStatus.displayed(status, startDate: startDate)
+        providerStatus(today: ExploreDate.today)
+    }
+
+    func providerStatus(today: Date = ExploreDate.today) -> ProviderRequestStatus? {
+        ProviderRequestStatus.displayed(status, startDate: startDate, today: today)
     }
 
     var providerAnswersOffer: Bool {
-        providerStatus == .pending && negotiationStatus == "WAITING_PROVIDER"
+        providerAnswersOffer(today: ExploreDate.today)
+    }
+
+    func providerAnswersOffer(today: Date = ExploreDate.today) -> Bool {
+        providerStatus(today: today) == .pending && negotiationStatus == "WAITING_PROVIDER"
             && respondingSide == "PROVIDER" && pendingOfferAmount != nil
     }
 
     var providerCanOffer: Bool {
-        providerStatus == .pending && listTotalPrice > 0
+        providerCanOffer(today: ExploreDate.today)
+    }
+
+    func providerCanOffer(today: Date = ExploreDate.today) -> Bool {
+        providerStatus(today: today) == .pending && listTotalPrice > 0
             && !["WAITING_APPLICANT"].contains(negotiationStatus)
             && ["NONE", "AGREED", "WAITING_PROVIDER", "OFFER_REJECTED"].contains(negotiationStatus)
-            && (providerAnswersOffer || negotiationStatus == "OFFER_REJECTED" || offerableSides.contains("PROVIDER"))
+            && (providerAnswersOffer(today: today) || negotiationStatus == "OFFER_REJECTED" || offerableSides.contains("PROVIDER"))
     }
 }
