@@ -180,6 +180,7 @@ final class ChatRoomViewModel {
     func loadConversation() async {
         guard !conversationId.isEmpty else { return }
         await refreshConversation()
+        await acknowledgeVisibleMessages()
     }
 
     func loadMessages() {
@@ -315,6 +316,7 @@ final class ChatRoomViewModel {
         let before = conversation
         do {
             guard let fresh = try await service.conversation(id: conversationId) else { return }
+            acknowledgedMessageId = max(acknowledgedMessageId, fresh.myLastReadMessageId)
             if conversation == before {
                 conversation = fresh
             }
@@ -387,9 +389,10 @@ final class ChatRoomViewModel {
 
     private func acknowledgeVisibleMessages() async {
         await withReadLock {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, let conversation else { return }
+            let watermark = max(acknowledgedMessageId, conversation.myLastReadMessageId)
             guard let id = visibleMessageId,
-                  id > acknowledgedMessageId,
+                  id > watermark,
                   !conversationId.isEmpty else {
                 return
             }

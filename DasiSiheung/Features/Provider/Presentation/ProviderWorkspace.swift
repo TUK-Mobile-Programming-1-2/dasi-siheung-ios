@@ -45,7 +45,7 @@ private struct ProviderWorkspaceBody<Tabs: View>: View {
             }
             .onChange(of: model.toastID) { _, _ in
                 if let toast = model.toast {
-                    toastState.show(toast)
+                    toastState.show(toast, tone: model.toastTone)
                 }
             }
     }
@@ -81,11 +81,30 @@ private struct ProviderDestinationsModifier: ViewModifier {
         case .reviews(let id): ProviderReviewsView(model: model, spaceID: id)
         case .reply(let id): ProviderReplyView(model: model, id: id)
         case .chat(let id):
-            ProviderChatRoom(reference: .conversation(id), state: ExploreState(api: model.api, router: appState), show: model.show)
+            ProviderChatRoom(reference: .conversation(id), state: model.makeChatExploreState(router: appState), show: model.show)
         case .inbox:
             ProviderInboxView(model: model, appState: appState)
         case .chatApplication(let appID):
-            ProviderChatRoom(reference: .application(appID), state: ExploreState(api: model.api, router: appState), show: model.show)
+            ProviderChatRoom(reference: .application(appID), state: model.makeChatExploreState(router: appState), show: model.show)
+        case .report(let target):
+            ReportView(
+                target: target,
+                onBack: { model.back() },
+                onMyReports: {
+                    model.back()
+                    model.push(.myReports)
+                }
+            )
+        case .myReports:
+            MyReportsView(
+                onBack: { model.back() },
+                onOpenDetail: { id in model.push(.myReportDetail(id)) }
+            )
+        case .myReportDetail(let id):
+            MyReportDetailView(
+                reportId: id,
+                onBack: { model.back() }
+            )
         }
     }
 }
@@ -128,13 +147,13 @@ private struct ProviderInboxView: View {
 private struct ProviderChatRoom: View {
     let reference: ExploreChatReference
     @State var state: ExploreState
-    let show: (String) -> Void
+    let show: (String, DsToastTone) -> Void
 
     var body: some View {
         ExploreChatRoom(reference: reference, providerMode: true)
             .environment(state)
             .onChange(of: state.toastID) {
-                if let toast = state.toast { show(toast) }
+                if let toast = state.toast { show(toast, state.toastTone) }
             }
     }
 }

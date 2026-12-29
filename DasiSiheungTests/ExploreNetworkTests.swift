@@ -524,4 +524,66 @@ final class ExploreNetworkTests: XCTestCase {
 
         await fulfillment(of: [retriedReviews], timeout: 8)
     }
+
+    @MainActor
+    func testExploreChatBlockUpdatesServerBlockListStoreAndFiltersCommunityFeedImmediately() async throws {
+        let blockShouldFail = OlderAttemptCounter()
+        let api = try await login { request in
+            let url = request.url!
+            switch (request.httpMethod, url.path) {
+            case ("POST", "/api/v1/spaces/42/conversations"):
+                return Reply(json: #"{"success":true,"data":{"id":9,"spaceId":42,"counterpart":{"id":8,"name":"제공자"}}}"#)
+            case ("GET", "/api/v1/members/me/blocks"):
+                return Reply(json: #"{"success":true,"data":{"content":[],"page":0,"size":100,"totalElements":0,"totalPages":0,"hasNext":false}}"#)
+            case ("PUT", "/api/v1/members/me/blocks/8"):
+                let attempt = await blockShouldFail.next()
+                if attempt == 1 {
+                    return Reply(status: 500, json: #"{"success":false,"error":{"message":"차단 실패"}}"#)
+                }
+                return Reply(json: #"{"success":true,"data":{"id":8,"name":"제공자"}}"#)
+            case ("GET", "/api/v1/community/posts"):
+                return Reply(json: """
+                    {"success":true,"data":{"content":[
+                        {"id":1,"category":"REVIEW","title":"차단할 글","content":"본문","author":{"id":8,"name":"제공자"}},
+                        {"id":2,"category":"REVIEW","title":"보일 글","content":"본문","author":{"id":9,"name":"다른 사람"}}
+                    ],"page":0,"size":20,"totalElements":2,"totalPages":1,"hasNext":false}}
+                    """)
+            default:
+                XCTFail("Unexpected request: \(request.httpMethod ?? "") \(url.path)")
+                return Reply(status: 404, json: "")
+            }
+        }
+
+        let blockStore = ServerBlockListStore(backend: APIClientBlockListBackend(client: api.client))
+        let initialBlocked = await blockStore.refreshIds()
+        XCTAssertTrue(initialBlocked.isEmpty)
+
+        let model = ExploreChatModel(api: api, reference: .space(42), blockStore: blockStore)
+        try await model.open()
+        XCTAssertEqual(model.room?.blockedByMe, false)
+
+        // First attempt fails -> room and blockStore remain unchanged.
+        do {
+            try await model.block()
+            XCTFail("Expected block error")
+        } catch {
+            XCTAssertEqual(model.room?.blockedByMe, false)
+            let idsAfterFailure = await blockStore.blockedIds()
+            XCTAssertFalse(idsAfterFailure.contains(8))
+        }
+
+        // Second attempt succeeds -> immediately reflected in ServerBlockListStore and community feed within TTL.
+        try await model.block()
+        XCTAssertEqual(model.room?.blockedByMe, true)
+        let cachedIds = await blockStore.blockedIds()
+        XCTAssertEqual(cachedIds, [8])
+
+        let community = LiveCommunityService(client: api.client, blockStore: blockStore)
+        let feed = try await community.feed(filter: CommunityFeedFilter(), page: 0, pageSize: 20)
+        XCTAssertEqual(feed.items.map(\.id), ["2"])
+
+        let requests = await captured.requests
+        XCTAssertEqual(requests.filter { $0.url?.path == "/api/v1/members/me/blocks" }.count, 1)
+        XCTAssertEqual(requests.filter { $0.httpMethod == "PUT" && $0.url?.path == "/api/v1/members/me/blocks/8" }.count, 2)
+    }
 }

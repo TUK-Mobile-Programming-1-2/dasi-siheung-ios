@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Skip when git push is only deleting remote refs.
+if [[ ! -t 0 ]]; then
+    has_ref=0
+    has_non_delete=0
+    while read -r _ local_sha _ _; do
+        [[ -z "${local_sha:-}" ]] && continue
+        has_ref=1
+        if [[ "$local_sha" != "0000000000000000000000000000000000000000" ]]; then
+            has_non_delete=1
+        fi
+    done
+    if [[ "$has_ref" -eq 1 && "$has_non_delete" -eq 0 ]]; then
+        exit 0
+    fi
+fi
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+if ! command -v xcrun >/dev/null 2>&1 || ! command -v xcodebuild >/dev/null 2>&1; then
+    echo "pre-push: xcrun/xcodebuild가 필요합니다. Xcode Command Line Tools 환경을 확인해 주세요." >&2
+    exit 1
+fi
+
+find_simulator_destination() {
+    if [[ -n "${DASI_SIMULATOR_DESTINATION:-}" ]]; then
+        printf '%s\n' "$DASI_SIMULATOR_DESTINATION"
+        return 0
+    fi
+
+    local sim_id
+    sim_id="$(
+        xcrun simctl list devices available | awk '
+            /^-- iOS [0-9]+/ { in_ios = 1; section_first = ""; next }
+            /^-- / { in_ios = 0; next }
+            in_ios && /iPhone/ {
+                if (match($0, /\([0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9A-Fa-f]+\)/)) {
+                    id = substr($0, RSTART + 1, RLENGTH - 2)
+                    if (index($0, "(Booted)") > 0 && booted == "") {
+                        booted = id
+                    }
+                    if (section_first == "") {
+                        section_first = id
+                        latest_first = id
+                    }
+                }
+            }
+            END {
+                if (booted != "") {
+                    print booted
+                } else if (latest_first != "") {
+                    print latest_first
+                }
+            }
+        '
+    )"
+
+    if [[ -z "$sim_id" ]]; then
+        return 1
+    fi
+
+    printf 'platform=iOS Simulator,id=%s\n' "$sim_id"
+}
+
+DESTINATION="$(find_simulator_destination || true)"
+if [[ -z "$DESTINATION" ]]; then
+    echo "pre-push: 사용 가능한 iOS 시뮬레이터를 찾지 못했습니다. (xcrun simctl list devices available 확인)" >&2
+    exit 1
+fi
+
+echo "pre-push: 단위 테스트 실행 ($DESTINATION)"
+xcodebuild test \
+    -project DasiSiheung.xcodeproj \
+    -scheme DasiSiheung \
+    -destination "$DESTINATION"
+
+echo "pre-push: Release 시뮬레이터 빌드 검증"
+xcodebuild build \
+    -project DasiSiheung.xcodeproj \
+    -scheme DasiSiheung \
+    -configuration Release \
+    -sdk iphonesimulator \
+    CODE_SIGNING_ALLOWED=NO

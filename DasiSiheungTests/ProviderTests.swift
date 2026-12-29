@@ -455,4 +455,42 @@ final class ProviderNetworkTests: XCTestCase {
         workspace.back()
         XCTAssertEqual(workspace.stack, [.spaceInfo(42)])
     }
+
+    @MainActor
+    func testProviderChatReportRoutesToProviderStackWithoutPollutingCreatorHomePath() async throws {
+        let workspace = try await provider { _ in Self.emptyPage }
+        let appState = AppState(api: workspace.api.client, startImmediately: false)
+        appState.apply(workspace.api.owner)
+
+        let target = CommonReportTarget(kind: CommonReportKinds.user, id: "99", title: "창작자")
+
+        // From Received Requests -> Chat -> Report pushes onto requestsStack, not appState.homePath.
+        workspace.activeTab = .requests
+        workspace.push(.review(11))
+        workspace.push(.chatApplication(11))
+        let requestsChatExplore = workspace.makeChatExploreState(router: appState)
+        requestsChatExplore.push(.report(target))
+
+        XCTAssertEqual(workspace.requestsStack, [.review(11), .chatApplication(11), .report(target)])
+        XCTAssertEqual(workspace.stack.last, .report(target))
+        XCTAssertTrue(appState.homePath.isEmpty)
+
+        // Popping returns to the chat route on requestsStack.
+        requestsChatExplore.pop()
+        XCTAssertEqual(workspace.requestsStack, [.review(11), .chatApplication(11)])
+
+        // From My Space -> Chat -> Report pushes onto mySpaceStack, not appState.homePath.
+        workspace.activeTab = .mySpace
+        workspace.push(.chat(5))
+        let mySpaceChatExplore = workspace.makeChatExploreState(router: appState)
+        mySpaceChatExplore.push(.report(target))
+
+        XCTAssertEqual(workspace.mySpaceStack, [.chat(5), .report(target)])
+        XCTAssertTrue(appState.homePath.isEmpty)
+
+        // Error toast tone is preserved on ProviderModel.
+        workspace.show("메시지를 보내지 못했어요", tone: .error)
+        XCTAssertEqual(workspace.toast, "메시지를 보내지 못했어요")
+        XCTAssertEqual(workspace.toastTone, .error)
+    }
 }

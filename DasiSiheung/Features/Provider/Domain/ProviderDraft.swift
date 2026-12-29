@@ -190,8 +190,10 @@ struct ProviderDraft: Codable {
 struct ProviderDraftFile {
     let url: URL
 
-    init(memberID: Int64) {
-        url = URL.applicationSupportDirectory.appending(path: "Provider/\(memberID)/space.json")
+    init(memberID: Int64, baseDirectory: URL = .applicationSupportDirectory) {
+        url = AccountStateCleaner.StorageScope
+            .providerDirectory(for: memberID, in: baseDirectory)
+            .appending(path: "space.json")
     }
 
     init(url: URL) { self.url = url }

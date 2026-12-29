@@ -629,10 +629,9 @@ final class BlockedUsersViewModel {
 final class InquiryViewModel {
     static let contentMaxLength = 1000
     static let photoMaxCount = 3
-    private static let storageKeyPrefix = "pending_inquiry_upload_v1_"
 
     private let service: any CommonSupportServiceProtocol
-    private let defaults: UserDefaults
+    private let store: PendingInquiryStore
     private var ownerId: Int64?
 
     private(set) var busy: Bool = false
@@ -641,17 +640,18 @@ final class InquiryViewModel {
     init(
         service: any CommonSupportServiceProtocol = AppServices.support,
         ownerId: Int64? = nil,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        storageBaseDirectory: URL = .applicationSupportDirectory
     ) {
         self.service = service
-        self.defaults = defaults
+        self.store = PendingInquiryStore(baseDirectory: storageBaseDirectory, defaults: defaults)
         self.ownerId = ownerId
-        self.pending = Self.loadPending(for: ownerId, defaults: defaults)
+        self.pending = store.load(for: ownerId)
     }
 
     func updateOwnerId(_ newOwnerId: Int64?) {
         if let previousOwner = ownerId, previousOwner != newOwnerId {
-            Self.clearStoredPending(for: previousOwner, defaults: defaults)
+            store.clear(for: previousOwner)
             pending = nil
         }
         ownerId = newOwnerId
@@ -660,7 +660,7 @@ final class InquiryViewModel {
                 pending = nil
             }
             if pending == nil {
-                pending = Self.loadPending(for: newOwnerId, defaults: defaults)
+                pending = store.load(for: newOwnerId)
             }
         } else {
             pending = nil
@@ -749,27 +749,10 @@ final class InquiryViewModel {
     private func rememberPending(_ value: PendingInquiryUpload?, ownerId: Int64) {
         pending = value
         if let value {
-            if let data = try? JSONEncoder().encode(value) {
-                defaults.set(data, forKey: Self.storageKeyPrefix + String(ownerId))
-            }
+            store.save(value, for: ownerId)
         } else {
-            Self.clearStoredPending(for: ownerId, defaults: defaults)
+            store.clear(for: ownerId)
         }
-    }
-
-    private static func loadPending(for ownerId: Int64?, defaults: UserDefaults) -> PendingInquiryUpload? {
-        guard let ownerId else { return nil }
-        let key = storageKeyPrefix + String(ownerId)
-        guard let data = defaults.data(forKey: key),
-              let decoded = try? JSONDecoder().decode(PendingInquiryUpload.self, from: data),
-              decoded.receipt.ownerId == ownerId else {
-            return nil
-        }
-        return decoded
-    }
-
-    private static func clearStoredPending(for ownerId: Int64, defaults: UserDefaults) {
-        defaults.removeObject(forKey: storageKeyPrefix + String(ownerId))
     }
 }
 

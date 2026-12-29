@@ -1,3 +1,4 @@
+import Security
 import XCTest
 @testable import DasiSiheung
 
@@ -71,20 +72,34 @@ final class CoreSessionTests: XCTestCase {
     private let host = UUID().uuidString.lowercased() + ".test"
     private let store = KeychainStore(service: UUID().uuidString)
     private let suite = UUID().uuidString
+    private let supportDirectory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    private let urlCache = URLCache(memoryCapacity: 1024 * 1024, diskCapacity: 0, directory: nil)
     private var defaults: UserDefaults { UserDefaults(suiteName: suite)! }
 
     override func tearDownWithError() throws {
         StubHTTP.register(host: host, handler: nil)
         try store.clear()
         defaults.removePersistentDomain(forName: suite)
+        urlCache.removeAllCachedResponses()
+        if FileManager.default.fileExists(atPath: supportDirectory.path) {
+            try FileManager.default.removeItem(at: supportDirectory)
+        }
     }
 
     private func client(_ handler: @escaping StubHTTP.Handler) -> APIClient {
         StubHTTP.register(host: host, handler: handler)
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubHTTP.self]
-        return APIClient(baseURL: URL(string: "https://\(host)")!, configuration: config, store: store,
-                         cleaner: AccountStateCleaner(defaults: defaults))
+        return APIClient(
+            baseURL: URL(string: "https://\(host)")!,
+            configuration: config,
+            store: store,
+            cleaner: AccountStateCleaner(
+                defaults: defaults,
+                urlCache: urlCache,
+                applicationSupportDirectory: supportDirectory
+            )
+        )
     }
 
     func testEnvelopeAndFieldErrors() throws {
@@ -170,9 +185,21 @@ final class CoreSessionTests: XCTestCase {
             }
         }
         _ = try await api.login(email: "member", password: "pw")
-        defaults.set(true, forKey: "favorites")
+        let cachedRequest = URLRequest(url: URL(string: "https://\(host)/cached")!)
+        let cachedResponse = CachedURLResponse(
+            response: URLResponse(url: cachedRequest.url!, mimeType: "application/json", expectedContentLength: 2, textEncodingName: nil),
+            data: Data("{}".utf8)
+        )
+        urlCache.storeCachedResponse(cachedResponse, for: cachedRequest)
         let draft = AccountStateCleaner.StoredDraft(savedAt: Date(), payload: Data())
         defaults.set(try JSONEncoder().encode(draft), forKey: "draft_7_123")
+        let providerDraft = ProviderDraftFile(memberID: 7, baseDirectory: supportDirectory)
+        try providerDraft.save(ProviderDraft())
+        let inquiryStore = PendingInquiryStore(baseDirectory: supportDirectory, defaults: defaults)
+        inquiryStore.save(
+            PendingInquiryUpload(receipt: InquiryReceipt(id: 1, ownerId: 7), type: "계정", content: "문의", photosData: [Data([1, 2])]),
+            for: 7
+        )
         let stream = try await api.sessionChanges()
         var iterator = stream.makeAsyncIterator()
         let initial = await iterator.next()
@@ -185,13 +212,17 @@ final class CoreSessionTests: XCTestCase {
         XCTAssertNil(cleared.identity)
         XCTAssertEqual(cleared.end, .expired)
         XCTAssertNil(try store.read())
-        XCTAssertNil(defaults.object(forKey: "favorites"))
+        XCTAssertNil(urlCache.cachedResponse(for: cachedRequest))
         XCTAssertNotNil(defaults.object(forKey: "draft_7_123"))
+        XCTAssertNotNil(try providerDraft.load())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: inquiryStore.fileURL(for: 7).path))
         let event = await iterator.next()
         XCTAssertEqual(event, cleared)
         StubHTTP.register(host: host) { _ in .token("replacement", id: 8) }
         _ = try await api.login(email: "other", password: "pw")
         XCTAssertNil(defaults.object(forKey: "draft_7_123"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AccountStateCleaner.StorageScope.providerDirectory(for: 7, in: supportDirectory).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: inquiryStore.directoryURL(for: 7).path))
     }
 
     func testTransientRefreshFailurePreservesStoredSession() async throws {
@@ -365,5 +396,113 @@ extension CoreSessionTests {
         let request = UpdateProfileRequest(name: "example", phone: nil)
         let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: String])
         XCTAssertEqual(fields, ["name": "example"])
+    }
+
+    func testLogoutAndWithdrawDeleteProviderDraftPendingInquiryFileAndLegacyUserDefaults() async throws {
+        let api = client { request in
+            switch request.url?.lastPathComponent {
+            case "login": return .token("active", id: 7, role: "PROVIDER")
+            case "logout", "me": return .empty
+            default: return .empty
+            }
+        }
+        let inquiryStore = PendingInquiryStore(baseDirectory: supportDirectory, defaults: defaults)
+        let providerDraft = ProviderDraftFile(memberID: 7, baseDirectory: supportDirectory)
+        let legacyKey = AccountStateCleaner.StorageScope.legacyInquiryKey(for: 7)
+
+        func seedMember7Data() throws {
+            let draft = AccountStateCleaner.StoredDraft(savedAt: Date(), payload: Data("creator-draft".utf8))
+            defaults.set(try JSONEncoder().encode(draft), forKey: "draft_7_100")
+            try providerDraft.save(ProviderDraft())
+            try providerDraft.setPendingReply(true, id: 55)
+            inquiryStore.save(
+                PendingInquiryUpload(
+                    receipt: InquiryReceipt(id: 19, ownerId: 7),
+                    type: "계정",
+                    content: "민감 문의",
+                    photosData: [Data([0xFF, 0xD8, 0xFF])]
+                ),
+                for: 7
+            )
+            // Seed a legacy UserDefaults entry after save so we verify AccountStateCleaner removes both.
+            defaults.set(Data("legacy-inquiry".utf8), forKey: legacyKey)
+        }
+
+        // 1. Logout removes all persisted local user data for member 7.
+        _ = try await api.login(email: "provider", password: "pw")
+        try seedMember7Data()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: providerDraft.url.path))
+        XCTAssertTrue(providerDraft.hasPendingReply(55))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: inquiryStore.fileURL(for: 7).path))
+        XCTAssertNotNil(defaults.data(forKey: legacyKey))
+
+        _ = try await api.logout()
+        XCTAssertNil(defaults.object(forKey: "draft_7_100"))
+        XCTAssertNil(defaults.object(forKey: legacyKey))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AccountStateCleaner.StorageScope.providerDirectory(for: 7, in: supportDirectory).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: inquiryStore.directoryURL(for: 7).path))
+
+        // 2. Withdraw removes all persisted local user data for member 7.
+        _ = try await api.login(email: "provider", password: "pw")
+        try seedMember7Data()
+        try await api.withdraw(password: "pw")
+        XCTAssertNil(defaults.object(forKey: "draft_7_100"))
+        XCTAssertNil(defaults.object(forKey: legacyKey))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AccountStateCleaner.StorageScope.providerDirectory(for: 7, in: supportDirectory).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: inquiryStore.directoryURL(for: 7).path))
+    }
+
+    @MainActor
+    func testCorruptedKeychainJSONClearsEntryAndRecoversToLoggedOutState() async throws {
+        func writeRawKeychainData(_ data: Data) throws {
+            try store.clear()
+            let query: [CFString: Any] = [
+                kSecClass: kSecClassGenericPassword,
+                kSecAttrService: store.service,
+                kSecAttrAccount: "session",
+                kSecAttrSynchronizable: false,
+                kSecValueData: data
+            ]
+            XCTAssertEqual(SecItemAdd(query as CFDictionary, nil), errSecSuccess)
+        }
+
+        func rawKeychainExists() -> Bool {
+            let query: [CFString: Any] = [
+                kSecClass: kSecClassGenericPassword,
+                kSecAttrService: store.service,
+                kSecAttrAccount: "session",
+                kSecAttrSynchronizable: false,
+                kSecReturnData: true
+            ]
+            var item: CFTypeRef?
+            return SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess
+        }
+
+        // Malformed bytes
+        try writeRawKeychainData(Data("not-valid-json".utf8))
+        XCTAssertTrue(rawKeychainExists())
+        XCTAssertNil(try store.read())
+        XCTAssertFalse(rawKeychainExists())
+
+        // Schema-mismatched JSON recovers via APIClient.sessionChanges() and AppState without startupError.
+        try writeRawKeychainData(Data(#"{"legacySchema":true}"#.utf8))
+        XCTAssertTrue(rawKeychainExists())
+        let api = client { _ in .empty }
+        let stream = try await api.sessionChanges()
+        var iterator = stream.makeAsyncIterator()
+        let snapshot = await iterator.next()
+        XCTAssertEqual(snapshot, SessionSnapshot(generation: 0, identity: nil, end: nil))
+        XCTAssertFalse(rawKeychainExists())
+
+        // Re-seed corrupted JSON for cold-start AppState recovery check.
+        try writeRawKeychainData(Data(#"{"identity":{"memberID":"wrong-type"}}"#.utf8))
+        let coldAPI = client { _ in .empty }
+        let router = AppState(api: coldAPI, defaults: defaults)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(4))
+        while router.root == .splash && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(router.root, .auth(.emailLogin))
+        XCTAssertFalse(rawKeychainExists())
     }
 }

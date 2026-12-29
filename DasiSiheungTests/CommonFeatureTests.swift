@@ -201,13 +201,19 @@ final class CommonFeatureTests: XCTestCase {
         CommonChatMessage(id: String(id), conversationId: "7", senderId: 1, senderName: "상대", mine: mine, content: content, time: "10:00", date: "2026.11.16")
     }
 
-    private func makeConversation(id: String = "7", watermark: Int64 = 0, blocked: Bool = false) -> CommonConversation {
+    private func makeConversation(
+        id: String = "7",
+        watermark: Int64 = 0,
+        myLastReadMessageId: Int64 = 0,
+        blocked: Bool = false
+    ) -> CommonConversation {
         CommonConversation(
             id: id,
             title: "상대방",
             counterpartRole: .creator,
             counterpartId: "77",
             blocked: blocked,
+            myLastReadMessageId: myLastReadMessageId,
             counterpartLastReadMessageId: watermark
         )
     }
@@ -641,6 +647,66 @@ final class CommonFeatureTests: XCTestCase {
         XCTAssertEqual(vm.acknowledgedMessageId, 12)
     }
 
+    func testAlreadyReadConversationSkipsMarkReadEvenWhenMessagesArriveBeforeConversation() async {
+        let dto = ConversationDTO(
+            id: 7,
+            spaceId: 42,
+            spaceTitle: "배곧 공간",
+            counterpart: CounterpartDTO(id: 77, name: "상대방", role: "USER"),
+            myLastReadMessageId: 50,
+            counterpartLastReadMessageId: 48,
+            blockedByMe: false
+        )
+        let mapped = LiveChatService.mapConversation(dto, todayYMD: "2026-11-16")
+        XCTAssertEqual(mapped.myLastReadMessageId, 50)
+        XCTAssertEqual(mapped.counterpartLastReadMessageId, 48)
+
+        let conversationGate = AsyncGate()
+        var marked: [Int64] = []
+        let chat = StubChatService()
+        chat.conversationHandler = { _ in
+            await conversationGate.awaitGate()
+            return self.makeConversation(myLastReadMessageId: 50)
+        }
+        chat.messagesHandler = { _, after, _, _ in
+            switch after {
+            case nil:
+                return [self.makeMessage(id: 49, mine: false), self.makeMessage(id: 50, mine: false)]
+            case 50:
+                return [self.makeMessage(id: 51, mine: false)]
+            default:
+                return []
+            }
+        }
+        chat.markReadHandler = { _, lastId in
+            marked.append(lastId)
+        }
+
+        let vm = ChatRoomViewModel(conversationId: "7", role: .provider, service: chat)
+        await vm.waitForMessagesLoad()
+        await conversationGate.waitUntilEntered()
+
+        // Messages became visible before conversation metadata resolved; must NOT mark read prematurely.
+        await vm.visibleMessagesChanged(lastId: 50)
+        XCTAssertTrue(marked.isEmpty)
+
+        // Conversation resolves with myLastReadMessageId == 50; still 0 markRead calls.
+        await conversationGate.open()
+        await vm.waitForInitialLoad()
+        XCTAssertEqual(vm.acknowledgedMessageId, 50)
+        XCTAssertTrue(marked.isEmpty)
+
+        // Repeating visibility for already-read ID 50 still sends 0 markRead calls.
+        await vm.visibleMessagesChanged(lastId: 50)
+        XCTAssertTrue(marked.isEmpty)
+
+        // New unread incoming message 51 triggers markRead once.
+        await vm.pollNewMessages()
+        await vm.visibleMessagesChanged(lastId: 51)
+        XCTAssertEqual(marked, [51])
+        XCTAssertEqual(vm.acknowledgedMessageId, 51)
+    }
+
     func testSendMessageSuccessAndBlockedMemberFailureAndChatListFilter() async {
         var failMode = 0
         let chat = StubChatService()
@@ -721,7 +787,11 @@ final class CommonFeatureTests: XCTestCase {
     func testInquiryPhotoFailureRetriesExistingReceiptWithoutRecreatingInquiry() async {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let storageDir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: storageDir)
+        }
 
         var creates = 0
         var uploads = 0
@@ -744,7 +814,12 @@ final class CommonFeatureTests: XCTestCase {
             }
         }
 
-        let first = InquiryViewModel(service: support, ownerId: 1, defaults: defaults)
+        let first = InquiryViewModel(
+            service: support,
+            ownerId: 1,
+            defaults: defaults,
+            storageBaseDirectory: storageDir
+        )
         var sentCount = 0
         var failedMessage: String?
 
@@ -760,9 +835,17 @@ final class CommonFeatureTests: XCTestCase {
         XCTAssertTrue(failedMessage?.contains("문의는 접수") == true)
         XCTAssertEqual(first.pending?.receipt.id, 12)
         XCTAssertEqual(creates, 1)
+        let store = PendingInquiryStore(baseDirectory: storageDir, defaults: defaults)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.fileURL(for: 1).path))
+        XCTAssertNil(defaults.object(forKey: AccountStateCleaner.StorageScope.legacyInquiryKey(for: 1)))
 
         // Restored VM for same owner picks up pending receipt and retries upload without recreating inquiry.
-        let restored = InquiryViewModel(service: support, ownerId: 1, defaults: defaults)
+        let restored = InquiryViewModel(
+            service: support,
+            ownerId: 1,
+            defaults: defaults,
+            storageBaseDirectory: storageDir
+        )
         XCTAssertEqual(restored.pending?.receipt.id, 12)
 
         await restored.send(
@@ -778,26 +861,90 @@ final class CommonFeatureTests: XCTestCase {
         XCTAssertEqual(uploadedIds, [12, 12])
         XCTAssertEqual(sentCount, 1)
         XCTAssertNil(restored.pending)
-        XCTAssertNil(InquiryViewModel(service: support, ownerId: 1, defaults: defaults).pending)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.directoryURL(for: 1).path))
+        XCTAssertNil(
+            InquiryViewModel(
+                service: support,
+                ownerId: 1,
+                defaults: defaults,
+                storageBaseDirectory: storageDir
+            ).pending
+        )
     }
 
     func testInquirySyncOwnerReadsMemberIdFromInjectedService() async {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let storageDir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: storageDir)
+        }
 
         let support = StubSupportService()
         support.createInquiryHandler = { _, _, _ in InquiryReceipt(id: 30, ownerId: 42) }
         support.uploadInquiryPhotosHandler = { _, _ in throw StubError.network }
-        let owner = InquiryViewModel(service: support, ownerId: 42, defaults: defaults)
+        let owner = InquiryViewModel(
+            service: support,
+            ownerId: 42,
+            defaults: defaults,
+            storageBaseDirectory: storageDir
+        )
         await owner.send(type: "계정", content: "내용", photosData: [Data([1])], onSent: {}, onFailed: { _ in })
         XCTAssertEqual(owner.pending?.receipt.id, 30)
 
         support.currentMemberIdHandler = { 42 }
-        let restored = InquiryViewModel(service: support, defaults: defaults)
+        let restored = InquiryViewModel(
+            service: support,
+            defaults: defaults,
+            storageBaseDirectory: storageDir
+        )
         XCTAssertNil(restored.pending)
         await restored.syncOwnerFromSession()
         XCTAssertEqual(restored.pending?.receipt.id, 30)
+    }
+
+    func testInquiryMigratesLegacyUserDefaultsToFileAndCleansCorruptLegacyEntry() throws {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        let storageDir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: storageDir)
+        }
+
+        let legacyUpload = PendingInquiryUpload(
+            receipt: InquiryReceipt(id: 77, ownerId: 9),
+            type: "계정",
+            content: "레거시 문의",
+            photosData: [Data([0x89, 0x50, 0x4E, 0x47])]
+        )
+        let legacyKey = AccountStateCleaner.StorageScope.legacyInquiryKey(for: 9)
+        defaults.set(try JSONEncoder().encode(legacyUpload), forKey: legacyKey)
+
+        let support = StubSupportService()
+        let vm = InquiryViewModel(
+            service: support,
+            ownerId: 9,
+            defaults: defaults,
+            storageBaseDirectory: storageDir
+        )
+        XCTAssertEqual(vm.pending, legacyUpload)
+        XCTAssertNil(defaults.object(forKey: legacyKey))
+        let store = PendingInquiryStore(baseDirectory: storageDir, defaults: defaults)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.fileURL(for: 9).path))
+
+        // Corrupt legacy key for another owner is removed safely without crashing.
+        let corruptKey = AccountStateCleaner.StorageScope.legacyInquiryKey(for: 10)
+        defaults.set(Data("corrupt".utf8), forKey: corruptKey)
+        let corruptVm = InquiryViewModel(
+            service: support,
+            ownerId: 10,
+            defaults: defaults,
+            storageBaseDirectory: storageDir
+        )
+        XCTAssertNil(corruptVm.pending)
+        XCTAssertNil(defaults.object(forKey: corruptKey))
     }
 
     func testInquiryUploadReconciliationAvoidsDuplicateUploadAndDetectsPartialMismatch() async throws {
@@ -834,13 +981,22 @@ final class CommonFeatureTests: XCTestCase {
     func testInquiryFinishAcceptedAndOwnerChangeDiscardsStaleReceipt() async {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let storageDir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: storageDir)
+        }
 
         let support = StubSupportService()
         support.createInquiryHandler = { _, _, _ in InquiryReceipt(id: 21, ownerId: 7) }
         support.uploadInquiryPhotosHandler = { _, _ in throw StubError.network }
 
-        let vm = InquiryViewModel(service: support, ownerId: 7, defaults: defaults)
+        let vm = InquiryViewModel(
+            service: support,
+            ownerId: 7,
+            defaults: defaults,
+            storageBaseDirectory: storageDir
+        )
         await vm.send(type: "계정", content: "문의", photosData: [Data([9])], onSent: {}, onFailed: { _ in })
         XCTAssertEqual(vm.pending?.receipt.id, 21)
 
@@ -852,7 +1008,12 @@ final class CommonFeatureTests: XCTestCase {
         XCTAssertFalse(finished)
 
         // Explicit finish on owner 7 clears pending receipt.
-        let vmOwner7 = InquiryViewModel(service: support, ownerId: 7, defaults: defaults)
+        let vmOwner7 = InquiryViewModel(
+            service: support,
+            ownerId: 7,
+            defaults: defaults,
+            storageBaseDirectory: storageDir
+        )
         vmOwner7.updateOwnerId(7)
         await vmOwner7.send(type: "계정", content: "문의", photosData: [Data([9])], onSent: {}, onFailed: { _ in })
         XCTAssertNotNil(vmOwner7.pending)

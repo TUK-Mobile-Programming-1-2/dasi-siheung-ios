@@ -4,13 +4,15 @@ struct ExploreChatRoom: View {
     @Environment(ExploreState.self) private var state
     let reference: ExploreChatReference
     var providerMode = false
+    var blockStore: ServerBlockListStore = .shared
     var body: some View {
         ChatRoomBody(
             model: ExploreChatModel(
                 api: state.api,
                 reference: reference,
                 providerMode: providerMode,
-                tracksVisibility: true
+                tracksVisibility: true,
+                blockStore: blockStore
             )
         )
         .id(reference)
@@ -467,20 +469,18 @@ private struct ChatRoomBody: View {
             do {
                 try await model.send(input)
                 input = ""
-            } catch { state.show(error.localizedDescription) }
+            } catch { state.show(error.localizedDescription, tone: .error) }
         }
     }
     private func block() {
-        guard let id = model.room?.counterpart?.id else { return }
-        model.invalidatePoll()
+        guard model.room?.counterpart?.id != nil else { return }
         busy = true
         Task {
             defer { busy = false }
             do {
-                _ = try await state.api.send(Endpoints.block(memberId: id))
-                model.room?.blockedByMe = true
+                try await model.block()
                 state.show("사용자를 차단했어요")
-            } catch { state.show(error.localizedDescription) }
+            } catch { state.show(error.localizedDescription, tone: .error) }
         }
     }
     private func accept(_ id: Int64) {
@@ -491,7 +491,7 @@ private struct ChatRoomBody: View {
             do {
                 model.application = try await state.api.send(Endpoints.acceptOffer(id: id))
                 agreed = true
-            } catch { state.show(error.localizedDescription) }
+            } catch { state.show(error.localizedDescription, tone: .error) }
         }
     }
     private func propose() {
