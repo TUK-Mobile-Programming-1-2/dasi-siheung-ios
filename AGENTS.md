@@ -5,7 +5,7 @@
 시흥시 유휴 상가를 팝업·전시·체험 등 단기 활동과 연결하는 **다시, 시흥**의 SwiftUI iOS 앱입니다. Android 앱(`dasi-siheung-android`)의 화면 흐름과 기능을 옮긴 프로젝트이며, 운영 Spring Boot 백엔드(`DasiSiheung/Core/Config/AppConfig.swift`, `DASI_API_BASE_URL` 환경변수로 재정의 가능)와 REST API로 통신합니다.
 
 - **환경**: Swift 5.0 · SwiftUI · iOS 17.0+ (`DasiSiheung.xcodeproj`)
-- **서드파티 의존성**: 없음(Apple 표준 프레임워크인 `SwiftUI`, `MapKit`, `PhotosPicker`, `URLSession`, `Security`만 사용)
+- **서드파티 의존성**: 없음(`SwiftUI`, `MapKit`, `PhotosUI`, `Foundation`, `Security`, `CoreLocation`, `Observation` 등 Apple 표준 프레임워크만 사용)
 - **역할별 범위**: 이용자(창작자 — 공간 탐색·지도·신청·가격 협의·동네생활·내 활동), 공간 제공자(공간 등록·수정·받은 신청 검토·후기 답글), 공통(인증·1:1 채팅·알림함·신고·차단·문의·FAQ·설정)
 
 ## 구조와 의존 방향
