@@ -75,6 +75,7 @@ struct LiveChatService: ChatServiceProtocol {
             spaceId: dto.spaceId != 0 ? String(dto.spaceId) : nil,
             spaceThumbnailURL: CommonFormatters.resolveImageURL(dto.spaceThumbnailUrl),
             blocked: dto.blockedByMe,
+            myLastReadMessageId: dto.myLastReadMessageId ?? 0,
             counterpartLastReadMessageId: dto.counterpartLastReadMessageId ?? 0
         )
     }

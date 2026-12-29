@@ -29,6 +29,7 @@ struct CommonConversation: Identifiable, Equatable, Hashable, Sendable {
     let spaceId: String?
     let spaceThumbnailURL: URL?
     var blocked: Bool
+    let myLastReadMessageId: Int64
     let counterpartLastReadMessageId: Int64
 
     init(
@@ -44,6 +45,7 @@ struct CommonConversation: Identifiable, Equatable, Hashable, Sendable {
         spaceId: String? = nil,
         spaceThumbnailURL: URL? = nil,
         blocked: Bool = false,
+        myLastReadMessageId: Int64 = 0,
         counterpartLastReadMessageId: Int64 = 0
     ) {
         self.id = id
@@ -58,6 +60,7 @@ struct CommonConversation: Identifiable, Equatable, Hashable, Sendable {
         self.spaceId = spaceId
         self.spaceThumbnailURL = spaceThumbnailURL
         self.blocked = blocked
+        self.myLastReadMessageId = myLastReadMessageId
         self.counterpartLastReadMessageId = counterpartLastReadMessageId
     }
 }

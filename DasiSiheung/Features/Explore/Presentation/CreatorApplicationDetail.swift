@@ -175,7 +175,7 @@ private struct ApplicationStatusBody: View {
                 let fresh = try await state.api.send(Endpoints.application(id: application.id))
                 try Task.checkCancellation()
                 application = fresh
-            } catch { if !Task.isCancelled { state.show(error.localizedDescription) } }
+            } catch { if !Task.isCancelled { state.show(error.localizedDescription, tone: .error) } }
         }
     }
 

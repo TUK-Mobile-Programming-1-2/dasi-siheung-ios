@@ -16,8 +16,16 @@ struct KeychainStore: Sendable {
         let status = SecItemCopyMatching(query as CFDictionary, &value)
         if status == errSecItemNotFound { return nil }
         try check(status)
-        guard let data = value as? Data else { throw APIError(kind: .invalidResponse) }
-        return try JSONDecoder().decode(SessionCredentials.self, from: data)
+        guard let data = value as? Data else {
+            try clear()
+            return nil
+        }
+        do {
+            return try JSONDecoder().decode(SessionCredentials.self, from: data)
+        } catch is DecodingError {
+            try clear()
+            return nil
+        }
     }
 
     func save(_ session: SessionCredentials) throws {

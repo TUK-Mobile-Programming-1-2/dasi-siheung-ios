@@ -9,6 +9,7 @@ final class ExploreChatModel {
     let reference: ExploreChatReference
     let providerMode: Bool
     let tracksVisibility: Bool
+    private let blockStore: ServerBlockListStore
     var room: ConversationDTO?
     var application: ApplicationDTO?
     var messages: [MessageDTO] = []
@@ -35,12 +36,14 @@ final class ExploreChatModel {
         api: ExploreAPI,
         reference: ExploreChatReference,
         providerMode: Bool = false,
-        tracksVisibility: Bool = false
+        tracksVisibility: Bool = false,
+        blockStore: ServerBlockListStore = .shared
     ) {
         self.api = api
         self.reference = reference
         self.providerMode = providerMode
         self.tracksVisibility = tracksVisibility
+        self.blockStore = blockStore
     }
 
     func open() async throws {
@@ -198,6 +201,14 @@ final class ExploreChatModel {
         let added = try await api.send(Endpoints.sendMessage(id: room.id, body: MessageRequest(content: text.trimmed)))
         merge([added])
         lastSentMessageID = added.id
+    }
+
+    func block() async throws {
+        guard let id = room?.counterpart?.id else { return }
+        guard await api.client.snapshot == api.owner else { throw APIError.unauthorized }
+        invalidatePoll()
+        try await blockStore.block(memberId: id)
+        room?.blockedByMe = true
     }
 
     func propose(_ price: String, note: String) async throws {

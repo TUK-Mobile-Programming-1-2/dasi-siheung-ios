@@ -498,7 +498,7 @@ private struct ApplicationEditor: View {
                 draft.period = state.dates.valid(latest: latest, available: space.openDays) ? state.dates : nil
                 draft.people = state.people
             }
-        } catch { state.show("임시저장 내용을 불러오지 못했어요") }
+        } catch { state.show("임시저장 내용을 불러오지 못했어요", tone: .error) }
         draft.people = draft.headcount(capacity: space.maxCapacity)
         if draft.activity.map(activities.contains) != true { draft.activity = activities.first }
     }

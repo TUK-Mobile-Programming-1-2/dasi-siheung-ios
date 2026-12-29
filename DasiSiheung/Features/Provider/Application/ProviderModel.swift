@@ -3,6 +3,7 @@ import Observation
 
 enum ProviderRoute: Hashable {
     case spaceInfo(Int64), review(Int64), register, reviews(Int64?), reply(Int64), chat(Int64), inbox, chatApplication(Int64)
+    case report(CommonReportTarget), myReports, myReportDetail(String)
 }
 
 @MainActor @Observable
@@ -36,6 +37,7 @@ final class ProviderModel {
     private(set) var revision = 0
     private(set) var listVersion = 0
     var toast: String?
+    var toastTone: DsToastTone = .success
     var toastID = UUID()
     var editingSpace: ProviderSpaceResponse?
     @ObservationIgnored let today: () -> Date
@@ -54,9 +56,39 @@ final class ProviderModel {
 
     deinit { loadTask?.cancel() }
 
-    func show(_ text: String) {
+    func show(_ text: String, tone: DsToastTone = .success) {
         toast = text
+        toastTone = tone
         toastID = UUID()
+    }
+
+    func makeChatExploreState(router: AppState) -> ExploreState {
+        ExploreState(
+            api: api,
+            router: router,
+            navigationPath: (
+                get: { [weak self] in
+                    guard let self else { return [] }
+                    return self.stack.compactMap { route in
+                        if case .report(let target) = route { return .report(target) }
+                        return nil
+                    }
+                },
+                set: { [weak self] routes in
+                    guard let self else { return }
+                    let desired = routes.compactMap { route -> CommonReportTarget? in
+                        if case .report(let target) = route { return target }
+                        return nil
+                    }
+                    if let nextTarget = desired.last,
+                       !self.stack.contains(.report(nextTarget)) {
+                        self.push(.report(nextTarget))
+                    } else if desired.isEmpty, case .report = self.stack.last {
+                        self.back()
+                    }
+                }
+            )
+        )
     }
 
     func push(_ route: ProviderRoute) {
