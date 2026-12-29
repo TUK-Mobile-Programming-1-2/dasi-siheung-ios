@@ -43,3 +43,7 @@ GoogleService-Info.plist
 ruvector.db
 agentdb.rvf
 agentdb.rvf.lock
+
+# Knowledge graph & git worktrees
+graphify-out/
+.worktrees/
